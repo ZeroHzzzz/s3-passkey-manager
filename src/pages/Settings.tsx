@@ -1,12 +1,4 @@
-import {
-  Database,
-  ExternalLink,
-  FolderOpen,
-  KeyRound,
-  Laptop,
-  LockKeyhole,
-  ShieldCheck,
-} from "lucide-react";
+import { Database, ExternalLink, FolderOpen } from "lucide-react";
 
 import { Badge } from "../components/Badge";
 import { Banner } from "../components/Banner";
@@ -16,7 +8,7 @@ import { CopyButton } from "../components/CopyButton";
 import { PageHeader } from "../components/PageHeader";
 import { ThemeSwitch } from "../components/ThemeSwitch";
 import { api } from "../lib/api";
-import { useAsyncData } from "../lib/hooks";
+import { useAskBackupPath, useAsyncData, useBackupDirectory } from "../lib/hooks";
 import type { DeviceInfo, ThemeMode } from "../lib/types";
 
 interface SettingsProps {
@@ -28,6 +20,8 @@ interface SettingsProps {
 
 export function Settings({ device, themeMode, onThemeChange, demo }: SettingsProps) {
   const dataDir = useAsyncData(() => api.dataDir(), []);
+  const backupDir = useBackupDirectory();
+  const [askBackupPath, setAskBackupPath] = useAskBackupPath();
   const diagnostics = JSON.stringify(
     { app: "s3-passkey-manager", version: "0.1.0", demo, device },
     null,
@@ -39,37 +33,57 @@ export function Settings({ device, themeMode, onThemeChange, demo }: SettingsPro
       <PageHeader
         eyebrow="Preferences"
         title="设置"
-        description="外观、数据目录与安全边界。所有设置都保存在本机。"
+        description="外观、数据目录与版本信息。"
         actions={demo ? <Badge tone="neutral">演示模式</Badge> : undefined}
       />
 
       <div className="settings-page">
-        <Card title="外观" description="主题会立即应用，并保存在本机。">
+        <Card title="外观">
           <div className="setting-row">
             <div className="setting-row__copy">
               <div className="setting-row__title">主题</div>
-              <div className="setting-row__description">
-                浅色、深色，或跟随系统。
-              </div>
+              <div className="setting-row__description">浅色、深色，或跟随系统。</div>
             </div>
             <ThemeSwitch mode={themeMode} onChange={onThemeChange} />
           </div>
-          <div className="setting-row">
-            <div className="setting-row__copy">
-              <div className="setting-row__title">界面语言</div>
-              <div className="setting-row__description">当前为简体中文。</div>
-            </div>
-            <Badge tone="neutral">zh-CN</Badge>
-          </div>
         </Card>
 
-        <Card title="数据" description="固件缓存和 part0 快照保存在本机。">
+        <Card title="数据">
+          <div className="setting-row">
+            <div className="setting-row__copy">
+              <div className="setting-row__title">备份时询问保存位置</div>
+              <div className="setting-row__description">
+                开启后每次备份弹出保存对话框；关闭后保存到备份目录，文件名自动去重。
+              </div>
+            </div>
+            <label className="ui-check">
+              <input
+                type="checkbox"
+                checked={askBackupPath}
+                onChange={(event) => setAskBackupPath(event.target.checked)}
+              />
+              询问
+            </label>
+          </div>
+          <div className="setting-row">
+            <div className="setting-row__copy">
+              <div className="setting-row__title">默认备份目录</div>
+              <div className="setting-row__description">对话框的起始位置，也是关闭询问后的保存位置。</div>
+            </div>
+            <div className="settings-path-group">
+              <code className="settings-path">{backupDir.path ?? "读取中…"}</code>
+              <Button size="sm" variant="ghost" onClick={backupDir.choose}>
+                更改
+              </Button>
+              <Button size="sm" variant="ghost" onClick={backupDir.reset}>
+                默认
+              </Button>
+            </div>
+          </div>
           <div className="setting-row">
             <div className="setting-row__copy">
               <div className="setting-row__title">应用数据目录</div>
-              <div className="setting-row__description">
-                备份与固件缓存位于这里。
-              </div>
+              <div className="setting-row__description">固件缓存与配置位于这里。</div>
             </div>
             <div className="settings-path-group">
               <code className="settings-path">{dataDir.data ?? "读取中…"}</code>
@@ -84,94 +98,31 @@ export function Settings({ device, themeMode, onThemeChange, demo }: SettingsPro
               </Button>
             </div>
           </div>
-          <div className="setting-row">
-            <div className="setting-row__copy">
-              <div className="setting-row__title">备份权限</div>
-              <div className="setting-row__description">
-                part0 快照包含 resident credential，文件权限为 0600。
-              </div>
-            </div>
-            <Badge tone="neutral">0600</Badge>
-          </div>
-          <Banner tone="warning">
-            备份应按密钥材料保管。即使设备启用了 Flash Encryption，也不要把备份上传到公共位置。
-          </Banner>
+          {backupDir.error && <Banner tone="danger">{backupDir.error}</Banner>}
+          <p className="ui-hint">
+            备份文件包含 resident credential，权限为 0600，应按密钥材料保管。
+          </p>
         </Card>
 
-        <Card title="安全" description="管理端刻意保持的边界。">
-          <div className="settings-list">
-            <div className="settings-list__row">
-              <div className="settings-list__icon">
-                <LockKeyhole size={15} />
-              </div>
-              <div>
-                <strong>PIN 不落盘</strong>
-                <span>只保存在当前操作的内存里，不写日志，也不会同步。</span>
-              </div>
-            </div>
-            <div className="settings-list__row">
-              <div className="settings-list__icon">
-                <KeyRound size={15} />
-              </div>
-              <div>
-                <strong>不导出私钥</strong>
-                <span>resident key 留在设备里，管理端只读取元数据。</span>
-              </div>
-            </div>
-            <div className="settings-list__row">
-              <div className="settings-list__icon">
-                <ShieldCheck size={15} />
-              </div>
-              <div>
-                <strong>不修改官方固件</strong>
-                <span>兼容 pico-fido，不维护固件分支，不写入 vendor 命令。</span>
-              </div>
-            </div>
-            <div className="settings-list__row">
-              <div className="settings-list__icon">
-                <Laptop size={15} />
-              </div>
-              <div>
-                <strong>不联网同步</strong>
-                <span>只有检查 release 和下载固件会访问 GitHub。</span>
-              </div>
-            </div>
-          </div>
-          {device?.secureBoot === false && (
-            <Banner tone="warning">
-              当前设备未启用 Secure Boot / Flash Encryption。默认 pico-fido 不加密 part0，
-              设备丢失后可能被 dump。
-            </Banner>
-          )}
-        </Card>
-
-        <Card title="关于" description="版本与依赖。">
+        <Card title="关于">
           <div className="about-list">
             <div className="about-row">
               <span className="about-row__label">版本</span>
               <span className="mono">0.1.0</span>
             </div>
             <div className="about-row">
-              <span className="about-row__label">桌面壳</span>
-              <span>Tauri 2</span>
-            </div>
-            <div className="about-row">
-              <span className="about-row__label">前端</span>
-              <span>React 19 · TypeScript</span>
-            </div>
-            <div className="about-row">
-              <span className="about-row__label">核心</span>
-              <span>Rust · ctap-hid-fido2 · espflash</span>
+              <span className="about-row__label">技术栈</span>
+              <span>Tauri 2、React 19、Rust</span>
             </div>
             <div className="about-row">
               <span className="about-row__label">许可</span>
-              <span>MIT（本应用）</span>
+              <span>MIT</span>
             </div>
             <div className="about-row">
               <span className="about-row__label">pico-fido</span>
               <Button
-                variant="ghost"
                 size="sm"
+                variant="ghost"
                 onClick={() =>
                   void api.openUrl("https://github.com/polhenarejos/pico-fido")
                 }
@@ -181,6 +132,9 @@ export function Settings({ device, themeMode, onThemeChange, demo }: SettingsPro
               </Button>
             </div>
           </div>
+          <p className="ui-hint">
+            PIN 只保存在当前操作的内存中；管理端不导出私钥，也不修改官方固件。
+          </p>
         </Card>
 
         <details className="advanced">

@@ -1,19 +1,74 @@
-import { KeyRound, Loader2, LockKeyhole } from "lucide-react";
-import { useState } from "react";
+import { KeyRound, Loader2, LockKeyhole, ShieldAlert } from "lucide-react";
+import { useState, type FormEvent } from "react";
 
-import { Banner } from "../components/Banner";
-import { Button } from "../components/Button";
-import { Card } from "../components/Card";
+import { pinRetriesText } from "../lib/format";
+import { Banner } from "./Banner";
+import { Button } from "./Button";
+import { Card } from "./Card";
+import { PinInput } from "./PinInput";
+
+export type PinGateMode = "unset" | "set" | "locked";
 
 interface PinGateProps {
+  mode: PinGateMode;
+  minLength: number;
+  retries: number | null;
   loading: boolean;
   error: string | null;
   demo: boolean;
   onUnlock: (pin: string) => void;
+  onSetPin: (pin: string) => void;
 }
 
-export function PinGate({ loading, error, demo, onUnlock }: PinGateProps) {
+export function PinGate({
+  mode,
+  minLength,
+  retries,
+  loading,
+  error,
+  demo,
+  onUnlock,
+  onSetPin,
+}: PinGateProps) {
   const [pin, setPin] = useState("");
+  const [confirm, setConfirm] = useState("");
+
+  const settingUp = mode === "unset";
+  const short = pin.length > 0 && pin.length < minLength;
+  const mismatch = settingUp && confirm.length > 0 && pin !== confirm;
+  const disabled = loading || pin.length < minLength || (settingUp && pin !== confirm);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (disabled) return;
+    if (settingUp) onSetPin(pin);
+    else onUnlock(pin);
+  };
+
+  if (mode === "locked") {
+    return (
+      <div className="pin-gate">
+        <Card>
+          <div className="ui-card__body pin-gate__body">
+            <div className="pin-gate__icon">
+              <ShieldAlert size={22} />
+            </div>
+            <h2 className="pin-gate__title">PIN 已锁定</h2>
+            <p className="pin-gate__description">
+              PIN 尝试次数已用尽。需要重置安全密钥后才能重新设置 PIN。
+            </p>
+            <Banner tone="warning">
+              重置会清空设备上的所有通行密钥，且无法撤销。PIN 本身无法找回。
+            </Banner>
+            <div className="pin-gate__footer">
+              <LockKeyhole size={13} />
+              使用 FIDO2 工具或浏览器对设备执行重置，然后重新插拔。
+            </div>
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="pin-gate">
@@ -22,58 +77,59 @@ export function PinGate({ loading, error, demo, onUnlock }: PinGateProps) {
           <div className="pin-gate__icon">
             <KeyRound size={22} />
           </div>
-          <h2 className="pin-gate__title">解锁 Passkey 清单</h2>
+          <h2 className="pin-gate__title">{settingUp ? "设置 PIN" : "输入 PIN"}</h2>
           <p className="pin-gate__description">
-            读取 resident credential 需要 CTAP2 的 <code>credentialManagement</code> 权限。
-            输入设备 PIN 后，管理端会请求一个只用于本次会话的 PIN/UV token。
+            {settingUp
+              ? "设备尚未设置 PIN。设置后才能读取 resident passkey。"
+              : "读取 resident passkey 需要设备 PIN。"}
           </p>
 
-          <form
-            className="pin-gate__form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (pin.length >= 4) onUnlock(pin);
-            }}
-          >
-            <label className="ui-field">
-              <span className="ui-label">设备 PIN</span>
-              <input
-                className="ui-input ui-input--mono"
-                type="password"
-                value={pin}
-                onChange={(event) => setPin(event.target.value)}
-                placeholder="输入 pico-fido PIN"
-                autoComplete="off"
-                autoFocus
-                inputMode="numeric"
+          <form className="pin-gate__form" onSubmit={submit}>
+            <PinInput
+              label="设备 PIN"
+              value={pin}
+              onChange={setPin}
+              placeholder={settingUp ? `至少 ${minLength} 位` : "输入 PIN"}
+              autoFocus
+            />
+            {settingUp && (
+              <PinInput
+                label="确认 PIN"
+                value={confirm}
+                onChange={setConfirm}
+                placeholder="再次输入"
               />
-            </label>
-            <Button
-              type="submit"
-              variant="primary"
-              size="lg"
-              disabled={loading || pin.length < 4}
-            >
+            )}
+            <Button type="submit" variant="primary" size="lg" disabled={disabled}>
               {loading ? <Loader2 size={16} className="ui-spin" /> : <LockKeyhole size={16} />}
-              {loading ? "正在解锁" : "解锁并读取"}
+              {loading ? "请稍候" : settingUp ? "设置 PIN" : "解锁并读取"}
             </Button>
           </form>
+
+          {short && <p className="ui-hint">PIN 至少 {minLength} 位。</p>}
+          {mismatch && <p className="ui-hint">两次输入的 PIN 不一致。</p>}
+          {!settingUp && <p className="ui-hint">{pinRetriesText(retries)}</p>}
 
           {(demo || error) && (
             <div className="pin-gate__notices">
               {demo && (
-                <Banner tone="info">
-                  演示模式：输入任意 4 位以上内容即可查看示例清单。
-                </Banner>
+                <Banner tone="info">演示模式：输入任意 4 位以上内容即可查看示例清单。</Banner>
               )}
               {error && <Banner tone="danger">{error}</Banner>}
             </div>
           )}
 
-          <div className="pin-gate__footer">
-            <LockKeyhole size={13} />
-            PIN 只保存在当前页面内存中，不会写入磁盘或日志。
-          </div>
+          {settingUp ? (
+            <div className="pin-gate__footer">
+              <LockKeyhole size={13} />
+              设置后无法找回。尝试次数用尽后需要重置，重置会清空所有通行密钥。
+            </div>
+          ) : (
+            <div className="pin-gate__footer">
+              <LockKeyhole size={13} />
+              PIN 仅保存在当前页面内存中，不会写入磁盘或日志。
+            </div>
+          )}
         </div>
       </Card>
     </div>

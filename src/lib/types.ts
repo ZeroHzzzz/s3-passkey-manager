@@ -1,4 +1,6 @@
-export type PageId = "dashboard" | "passkeys" | "firmware" | "backups" | "settings";
+export type PageId = "dashboard" | "passkeys" | "device" | "settings";
+export type DeviceTab = "pin" | "firmware" | "backups";
+export type Navigate = (page: PageId, tab?: DeviceTab) => void;
 
 export type ThemeMode = "light" | "dark" | "system";
 
@@ -13,6 +15,8 @@ export interface DeviceInfo {
   aaguid: string;
   options: Record<string, boolean>;
   transports: string[];
+  clientPin: boolean;
+  pinMinLength: number | null;
   pinRetries: number | null;
   residentCredentials: number | null;
   remainingCredentials: number | null;
@@ -105,6 +109,14 @@ export interface SerialPortInfo {
   pid: number | null;
   description: string | null;
   isDfu: boolean;
+}
+
+export interface UpdateOutcome {
+  image: FirmwareImageInfo;
+  port: string;
+  backup: BackupInfo | null;
+  before: DeviceInfo | null;
+  after: DeviceInfo | null;
 }
 
 export interface BackupInfo {

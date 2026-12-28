@@ -5,6 +5,7 @@ import { errorMessage } from "./format";
 import type {
   DeviceInfo,
   DevicePresence,
+  DeviceTab,
   JobInfo,
   PageId,
   PresenceState,
@@ -13,11 +14,22 @@ import type {
 } from "./types";
 
 const THEME_KEY = "s3pm.theme";
-const PAGES: PageId[] = ["dashboard", "passkeys", "firmware", "backups", "settings"];
+const PAGES: PageId[] = ["dashboard", "passkeys", "device", "settings"];
+const DEVICE_TABS: DeviceTab[] = ["pin", "firmware", "backups"];
 
-function pageFromHash(): PageId {
-  const id = window.location.hash.replace(/^#\/?/, "");
-  return PAGES.includes(id as PageId) ? (id as PageId) : "dashboard";
+interface Route {
+  page: PageId;
+  tab: DeviceTab | null;
+}
+
+function routeFromHash(): Route {
+  const [id, sub] = window.location.hash.replace(/^#\/?/, "").split("/");
+  const page = PAGES.includes(id as PageId) ? (id as PageId) : "dashboard";
+  const tab =
+    page === "device" && DEVICE_TABS.includes(sub as DeviceTab)
+      ? (sub as DeviceTab)
+      : null;
+  return { page, tab };
 }
 
 function resolveTheme(mode: ThemeMode): "light" | "dark" {
@@ -49,20 +61,20 @@ export function useTheme() {
 }
 
 export function useHashRoute() {
-  const [page, setPage] = useState<PageId>(pageFromHash);
+  const [route, setRoute] = useState<Route>(routeFromHash);
 
   useEffect(() => {
-    const onHashChange = () => setPage(pageFromHash());
+    const onHashChange = () => setRoute(routeFromHash());
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  const navigate = (next: PageId) => {
-    if (pageFromHash() === next) return;
-    window.location.hash = `#/${next}`;
+  const navigate = (page: PageId, tab?: DeviceTab) => {
+    const hash = tab ? `#/${page}/${tab}` : `#/${page}`;
+    if (window.location.hash !== hash) window.location.hash = hash;
   };
 
-  return { page, navigate };
+  return { page: route.page, tab: route.tab, navigate };
 }
 
 export function useAsyncData<T>(loader: () => Promise<T>, deps: unknown[]) {
@@ -141,14 +153,14 @@ export function usePresence(poll = true): PresenceState {
       const description = port.description?.toLowerCase() ?? "";
       return port.vid === 0x303a || description.includes("esp32") || description.includes("jtag");
     }) ?? null;
-  const kind: DevicePresence = error
-    ? "error"
-    : device
-      ? "fido"
-      : dfuPort
-        ? "dfu"
-        : serialPort
-          ? "serial"
+  const kind: DevicePresence = device
+    ? "fido"
+    : dfuPort
+      ? "dfu"
+      : serialPort
+        ? "serial"
+        : error
+          ? "error"
           : "none";
 
   return {
@@ -161,6 +173,68 @@ export function usePresence(poll = true): PresenceState {
     loading,
     refresh,
   };
+}
+
+export function useAskBackupPath() {
+  const [ask, setAsk] = useState(
+    () => localStorage.getItem("s3pm.askBackupPath") !== "false",
+  );
+
+  useEffect(() => {
+    localStorage.setItem("s3pm.askBackupPath", String(ask));
+  }, [ask]);
+
+  return [ask, setAsk] as const;
+}
+
+export function useBackupDirectory() {
+  const directory = useAsyncData(() => api.backupDir(), []);
+  const [error, setError] = useState<string | null>(null);
+
+  const choose = useCallback(async () => {
+    setError(null);
+    try {
+      const selected = await api.pickDirectory();
+      if (!selected) return;
+      await api.setBackupDir(selected);
+      directory.reload();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }, [directory.reload]);
+
+  const reset = useCallback(async () => {
+    setError(null);
+    try {
+      await api.setBackupDir(null);
+      directory.reload();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }, [directory.reload]);
+
+  return {
+    path: directory.data,
+    loading: directory.loading,
+    error,
+    choose,
+    reset,
+    reload: directory.reload,
+  };
+}
+
+export function useDfuPort(ports: SerialPortInfo[]) {
+  const [port, setPort] = useState<string | null>(null);
+
+  useEffect(() => {
+    setPort((current) =>
+      current && ports.some((item) => item.device === current)
+        ? current
+        : (ports.find((item) => item.isDfu)?.device ?? null),
+    );
+  }, [ports]);
+
+  return [port, setPort] as const;
 }
 
 export function useJob(id: string | null) {

@@ -76,6 +76,27 @@ export function credProtectTone(value: number | null): "neutral" | "info" | "suc
   return "neutral";
 }
 
+export function backupFileName(): string {
+  const now = new Date();
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const stamp = [
+    now.getFullYear(),
+    pad(now.getMonth() + 1),
+    pad(now.getDate()),
+    "-",
+    pad(now.getHours()),
+    pad(now.getMinutes()),
+    pad(now.getSeconds()),
+  ].join("");
+  return `part0-${stamp}.bin`;
+}
+
+export function firmwareVersionNumber(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const normalized = value.trim().replace(/^v/i, "").split("-")[0];
+  return normalized || null;
+}
+
 export function firmwareVersionText(raw: number): string {
   if (!raw) return "unknown";
   return `${(raw >> 8) & 0xff}.${raw & 0xff}`;
@@ -85,4 +106,42 @@ export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (typeof error === "string") return error;
   return "发生未知错误";
+}
+
+export function pinRetriesText(retries: number | null): string {
+  if (retries == null) return "尝试次数未知";
+  if (retries === 0) return "已锁定，需要重置安全密钥";
+  return `输错 ${retries} 次后锁定`;
+}
+
+export function pinErrorMessage(
+  message: string,
+  minLength: number,
+  action: "set" | "unlock" | "change",
+): string {
+  if (message.includes("PIN length must be between")) {
+    return "PIN 长度需为 4–63 位。";
+  }
+  if (message.includes("PIN_POLICY_VIOLATION")) {
+    return `PIN 长度不满足设备要求（至少 ${minLength} 位）。`;
+  }
+  if (message.includes("PIN_AUTH_BLOCKED")) {
+    return "PIN 验证已暂时锁定，重新插拔安全密钥后再试。";
+  }
+  if (message.includes("PIN_BLOCKED")) {
+    return "PIN 已锁定，需要重置安全密钥。";
+  }
+  if (message.includes("PIN_AUTH_INVALID")) {
+    return action === "set" ? "设备已设置 PIN，无法再次设置。" : "PIN 认证失败，请重试。";
+  }
+  if (message.includes("PIN_INVALID")) {
+    return action === "change" ? "当前 PIN 错误。" : "PIN 错误。";
+  }
+  if (message.includes("PIN_NOT_SET")) {
+    return "设备尚未设置 PIN。";
+  }
+  if (message.includes("NO_CREDENTIALS")) {
+    return "设备上没有 resident passkey。";
+  }
+  return message;
 }

@@ -37,6 +37,8 @@ const device: DeviceInfo = {
     alwaysUv: false,
   },
   transports: ["usb"],
+  clientPin: true,
+  pinMinLength: 4,
   pinRetries: 8,
   residentCredentials: 12,
   remainingCredentials: 88,

@@ -1,18 +1,12 @@
-import {
-  Archive,
-  HardDriveDownload,
-  KeyRound,
-  LayoutDashboard,
-  Settings,
-} from "lucide-react";
+import { Cpu, KeyRound, LayoutDashboard, Settings } from "lucide-react";
 
 import { cx } from "../lib/cx";
-import type { PageId, PresenceState, ThemeMode } from "../lib/types";
+import type { Navigate, PageId, PresenceState, ThemeMode } from "../lib/types";
 import { ThemeCycleButton } from "./ThemeSwitch";
 
 interface SidebarProps {
   page: PageId;
-  onNavigate: (page: PageId) => void;
+  onNavigate: Navigate;
   presence: PresenceState;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
@@ -20,9 +14,8 @@ interface SidebarProps {
 
 const navItems: Array<{ id: PageId; label: string; icon: typeof KeyRound }> = [
   { id: "dashboard", label: "概览", icon: LayoutDashboard },
-  { id: "passkeys", label: "Passkeys", icon: KeyRound },
-  { id: "firmware", label: "固件", icon: HardDriveDownload },
-  { id: "backups", label: "备份", icon: Archive },
+  { id: "passkeys", label: "通行密钥", icon: KeyRound },
+  { id: "device", label: "设备", icon: Cpu },
   { id: "settings", label: "设置", icon: Settings },
 ];
 
