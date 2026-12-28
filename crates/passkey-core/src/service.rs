@@ -1,6 +1,7 @@
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::RwLock;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -44,20 +45,66 @@ struct BackupMetadata {
     source: String,
 }
 
+pub struct UpdateOptions<'a> {
+    pub backup: bool,
+    pub backup_target: Option<&'a Path>,
+    pub before: Option<&'a DeviceInfo>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Preferences {
+    backup_dir: Option<PathBuf>,
+}
+
 pub struct FirmwareService {
     releases: ReleaseClient,
-    backup_dir: PathBuf,
+    data_dir: PathBuf,
+    backup_dir: RwLock<PathBuf>,
     firmware_dir: PathBuf,
 }
 
 impl FirmwareService {
     pub fn new() -> Result<Self, crate::CoreError> {
-        let data_dir = default_data_dir();
+        Self::with_data_dir(default_data_dir())
+    }
+
+    fn with_data_dir(data_dir: PathBuf) -> Result<Self, crate::CoreError> {
+        let preferences = read_preferences(&data_dir);
+        let backup_dir = preferences
+            .backup_dir
+            .unwrap_or_else(|| data_dir.join("backups"));
+        let firmware_dir = data_dir.join("firmware");
         Ok(Self {
             releases: ReleaseClient::new()?,
-            backup_dir: data_dir.join("backups"),
-            firmware_dir: data_dir.join("firmware"),
+            data_dir,
+            backup_dir: RwLock::new(backup_dir),
+            firmware_dir,
         })
+    }
+
+    pub fn backup_dir(&self) -> PathBuf {
+        self.backup_dir
+            .read()
+            .map(|dir| dir.clone())
+            .unwrap_or_else(|_| self.data_dir.join("backups"))
+    }
+
+    pub fn set_backup_dir(&self, dir: Option<PathBuf>) -> Result<PathBuf, crate::CoreError> {
+        let dir = dir.unwrap_or_else(|| self.data_dir.join("backups"));
+        fs::create_dir_all(&dir)?;
+        if let Ok(mut current) = self.backup_dir.write() {
+            *current = dir.clone();
+        }
+        let preferences = Preferences {
+            backup_dir: (dir != self.data_dir.join("backups")).then_some(dir.clone()),
+        };
+        fs::create_dir_all(&self.data_dir)?;
+        fs::write(
+            self.data_dir.join("config.json"),
+            serde_json::to_vec_pretty(&preferences)?,
+        )?;
+        Ok(dir)
     }
 
     pub async fn latest_release(&self) -> Result<ReleaseInfo, crate::CoreError> {
@@ -84,7 +131,14 @@ impl FirmwareService {
         &self,
         port: &str,
         before: Option<&DeviceInfo>,
+        target: Option<&Path>,
     ) -> Result<BackupInfo, crate::CoreError> {
+        if Self::flash_is_blank(port)? {
+            return Err(flash::FlashError::Other(
+                "device flash is blank; there is no part0 to back up".into(),
+            )
+            .into());
+        }
         let table = flash::read_flash_range(port, 0x8000, 0x1000)?;
         let partitions = parse_partition_table(&table)?;
         let part0 = partitions
@@ -106,12 +160,34 @@ impl FirmwareService {
         }
         let sha256 = hex::encode(Sha256::digest(&data));
         let created_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
-        let stamp = Utc::now().format("%Y%m%d-%H%M%S");
-        let id = format!("part0-{stamp}-{}", &sha256[..8]);
 
-        fs::create_dir_all(&self.backup_dir)?;
-        private_dir(&self.backup_dir)?;
-        let backup_path = self.backup_dir.join(format!("{id}.bin"));
+        let backup_path = match target {
+            Some(path) => {
+                if path.exists() {
+                    return Err(flash::FlashError::Other(format!(
+                        "backup file already exists: {}",
+                        path.display()
+                    ))
+                    .into());
+                }
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                path.to_path_buf()
+            }
+            None => {
+                let backup_dir = self.backup_dir();
+                fs::create_dir_all(&backup_dir)?;
+                if backup_dir == self.data_dir.join("backups") {
+                    private_dir(&backup_dir)?;
+                }
+                unique_backup_path(&backup_dir, &sha256)
+            }
+        };
+        let id = backup_path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "part0".to_string());
         fs::write(&backup_path, &data)?;
         private_file(&backup_path)?;
 
@@ -143,7 +219,7 @@ impl FirmwareService {
 
     pub fn list_backups(&self) -> Result<Vec<BackupInfo>, crate::CoreError> {
         let mut backups = Vec::new();
-        let Ok(entries) = fs::read_dir(&self.backup_dir) else {
+        let Ok(entries) = fs::read_dir(self.backup_dir()) else {
             return Ok(backups);
         };
         for entry in entries.flatten() {
@@ -205,7 +281,7 @@ impl FirmwareService {
     pub fn restore(&self, id: &str, port: &str) -> Result<Option<BackupInfo>, crate::CoreError> {
         let backup = self.get_backup(id)?;
         let data = self.verify_backup(&backup)?;
-        let safety = self.backup(port, None)?;
+        let safety = self.backup(port, None, None)?;
         flash::write_range(port, backup.offset, &data)?;
         Ok(Some(safety))
     }
@@ -214,8 +290,7 @@ impl FirmwareService {
         &self,
         image_path: &Path,
         port: &str,
-        backup: bool,
-        before: Option<&DeviceInfo>,
+        options: UpdateOptions<'_>,
         mut log: F,
         mut progress: G,
     ) -> Result<UpdateOutcome, crate::CoreError>
@@ -223,6 +298,11 @@ impl FirmwareService {
         F: FnMut(String),
         G: FnMut(u8, String),
     {
+        let UpdateOptions {
+            backup,
+            backup_target,
+            before,
+        } = options;
         let image: FirmwareImage = parse_firmware_image(image_path)?;
         let errors = validate_for_flash(&image, DEFAULT_FLASH_SIZE);
         if !errors.is_empty() {
@@ -248,11 +328,17 @@ impl FirmwareService {
 
         let backup_info = if backup {
             progress(15, "读取 part0".to_string());
-            log("backing up part0 before flashing".to_string());
-            let record = self.backup(port, before)?;
-            progress(45, "part0 备份完成".to_string());
-            log(format!("backup written: {}", record.path));
-            Some(record)
+            if Self::flash_is_blank(port)? {
+                log("blank flash: no partition table, skipping part0 backup".to_string());
+                progress(45, "空片，跳过 part0 备份".to_string());
+                None
+            } else {
+                log("backing up part0 before flashing".to_string());
+                let record = self.backup(port, before, backup_target)?;
+                progress(45, "part0 备份完成".to_string());
+                log(format!("backup written: {}", record.path));
+                Some(record)
+            }
         } else {
             None
         };
@@ -277,6 +363,11 @@ impl FirmwareService {
         })
     }
 
+    fn flash_is_blank(port: &str) -> Result<bool, crate::CoreError> {
+        let table = flash::read_flash_range(port, 0x8000, 0x1000)?;
+        Ok(table.iter().all(|byte| *byte == 0xFF))
+    }
+
     fn wait_for_device(&self, timeout: Duration) -> Option<DeviceInfo> {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
@@ -287,6 +378,25 @@ impl FirmwareService {
         }
         None
     }
+}
+
+fn unique_backup_path(dir: &Path, sha256: &str) -> PathBuf {
+    let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+    let base = format!("part0-{stamp}-{}", &sha256[..8]);
+    let mut path = dir.join(format!("{base}.bin"));
+    let mut index = 1;
+    while path.exists() {
+        path = dir.join(format!("{base}-{index}.bin"));
+        index += 1;
+    }
+    path
+}
+
+fn read_preferences(data_dir: &Path) -> Preferences {
+    fs::read(data_dir.join("config.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
 }
 
 pub fn default_data_dir() -> PathBuf {
@@ -315,4 +425,42 @@ fn private_dir(path: &Path) -> Result<(), std::io::Error> {
 #[cfg(not(unix))]
 fn private_dir(_: &Path) -> Result<(), std::io::Error> {
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unique_backup_path_never_overwrites() {
+        let temp = tempfile::tempdir().unwrap();
+        let first = unique_backup_path(temp.path(), "abcdef0123456789");
+        fs::write(&first, b"one").unwrap();
+
+        let second = unique_backup_path(temp.path(), "abcdef0123456789");
+        assert_ne!(first, second);
+        assert!(!second.exists());
+    }
+
+    #[test]
+    fn backup_dir_defaults_persists_and_resets() {
+        let temp = tempfile::tempdir().unwrap();
+        let data_dir = temp.path().to_path_buf();
+        let default_dir = data_dir.join("backups");
+
+        let service = FirmwareService::with_data_dir(data_dir.clone()).unwrap();
+        assert_eq!(service.backup_dir(), default_dir);
+
+        let custom = temp.path().join("custom");
+        service.set_backup_dir(Some(custom.clone())).unwrap();
+        assert_eq!(service.backup_dir(), custom);
+
+        let reopened = FirmwareService::with_data_dir(data_dir.clone()).unwrap();
+        assert_eq!(reopened.backup_dir(), custom);
+
+        reopened.set_backup_dir(None).unwrap();
+        assert_eq!(reopened.backup_dir(), default_dir);
+        let reset = FirmwareService::with_data_dir(data_dir).unwrap();
+        assert_eq!(reset.backup_dir(), default_dir);
+    }
 }

@@ -25,10 +25,15 @@ pub fn run() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             commands::device_info,
+            commands::set_pin,
+            commands::change_pin,
             commands::list_credentials,
             commands::list_ports,
             commands::data_dir,
+            commands::backup_dir,
+            commands::set_backup_dir,
             commands::security_report,
+            commands::flash_firmware_version,
             commands::latest_release,
             commands::download_latest_firmware,
             commands::inspect_firmware,

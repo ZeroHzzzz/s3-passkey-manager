@@ -114,6 +114,27 @@ pub fn read_flash_range(port: &str, offset: u32, size: u32) -> Result<Vec<u8>, F
     Ok(data)
 }
 
+const APP_IMAGE_OFFSET: u32 = 0x20000;
+const APP_DESC_MAGIC: u32 = 0xABCD5432;
+const APP_DESC_VERSION: usize = 0x30;
+const APP_DESC_VERSION_LEN: usize = 32;
+
+/// Version string from the ESP-IDF application descriptor, readable in ROM DFU
+/// mode where no CTAP device is available.
+pub fn app_version(port: &str) -> Result<Option<String>, FlashError> {
+    let data = read_flash_range(port, APP_IMAGE_OFFSET, 0x60)?;
+    let Some(magic) = data.get(0x20..0x24) else {
+        return Ok(None);
+    };
+    if u32::from_le_bytes(magic.try_into().expect("4 bytes")) != APP_DESC_MAGIC {
+        return Ok(None);
+    }
+    let raw = &data[APP_DESC_VERSION..APP_DESC_VERSION + APP_DESC_VERSION_LEN];
+    let end = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
+    let version = String::from_utf8_lossy(&raw[..end]).trim().to_string();
+    Ok((!version.is_empty()).then_some(version))
+}
+
 pub fn write_image(port: &str, image: &Path) -> Result<(), FlashError> {
     let bytes = std::fs::read(image)?;
     if bytes.is_empty() {

@@ -15,6 +15,8 @@ pub struct DeviceInfo {
     pub aaguid: String,
     pub options: BTreeMap<String, bool>,
     pub transports: Vec<String>,
+    pub client_pin: bool,
+    pub pin_min_length: Option<u32>,
     pub pin_retries: Option<u8>,
     pub resident_credentials: Option<u32>,
     pub remaining_credentials: Option<u32>,

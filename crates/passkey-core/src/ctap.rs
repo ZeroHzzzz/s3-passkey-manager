@@ -38,6 +38,12 @@ impl CtapService {
             .get_pin_retries()
             .ok()
             .and_then(|value| u8::try_from(value).ok());
+        let client_pin = info
+            .options
+            .iter()
+            .find(|entry| entry.0 == "clientPin")
+            .is_some_and(|entry| entry.1);
+        let pin_min_length = (info.min_pin_length >= 4).then_some(info.min_pin_length);
         let firmware_version = format_version(info.firmware_version);
         let remaining = if info.remaining_discoverable_credentials > 0 {
             Some(info.remaining_discoverable_credentials)
@@ -55,6 +61,8 @@ impl CtapService {
             aaguid: aaguid_text(&info.aaguid),
             options: info.options.into_iter().collect(),
             transports: info.transports,
+            client_pin,
+            pin_min_length,
             pin_retries,
             resident_credentials: None,
             remaining_credentials: remaining,
@@ -66,13 +74,22 @@ impl CtapService {
         }))
     }
 
+    pub fn set_pin(pin: &str) -> Result<(), CtapError> {
+        validate_new_pin(pin)?;
+        open_default_device()?
+            .set_new_pin(pin)
+            .map_err(|error| CtapError::Operation(error.to_string()))
+    }
+
+    pub fn change_pin(current_pin: &str, new_pin: &str) -> Result<(), CtapError> {
+        validate_new_pin(new_pin)?;
+        open_default_device()?
+            .change_pin(current_pin, new_pin)
+            .map_err(|error| CtapError::Operation(error.to_string()))
+    }
+
     pub fn list_credentials(pin: &str) -> Result<Vec<PasskeyCredential>, CtapError> {
-        let devices = get_fidokey_devices();
-        if devices.is_empty() {
-            return Err(CtapError::NoDevice);
-        }
-        let device_info = choose_device(&devices, None)?;
-        let key = open_device(device_info)?;
+        let key = open_default_device()?;
 
         let relying_parties = match key.credential_management_enumerate_rps(Some(pin)) {
             Ok(value) => value,
@@ -116,9 +133,32 @@ impl CtapService {
     }
 }
 
+fn validate_new_pin(pin: &str) -> Result<(), CtapError> {
+    let length = pin.chars().count();
+    if (4..=63).contains(&length) {
+        Ok(())
+    } else {
+        Err(CtapError::Operation(format!(
+            "PIN length must be between 4 and 63 characters, got {length}"
+        )))
+    }
+}
+
+fn open_default_device() -> Result<FidoKeyHid, CtapError> {
+    let devices = get_fidokey_devices();
+    if devices.is_empty() {
+        return Err(CtapError::NoDevice);
+    }
+    open_device(choose_device(&devices, None)?)
+}
+
 fn open_device(info: &HidInfo) -> Result<FidoKeyHid, CtapError> {
     let mut cfg = Cfg::init();
     cfg.enable_keep_alive_msg = false;
+    // pico-fido grants only mc|ga to the legacy getPinToken (0x05) token, so
+    // credential management needs the CTAP 2.1 getPinUvAuthTokenUsingPinWithPermissions
+    // path with the `cm` permission.
+    cfg.use_pre_credential_management = false;
     FidoKeyHidFactory::create_by_params(std::slice::from_ref(&info.param), &cfg)
         .map_err(|error| CtapError::Operation(error.to_string()))
 }
