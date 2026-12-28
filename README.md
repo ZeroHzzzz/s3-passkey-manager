@@ -1,0 +1,93 @@
+# S3 Passkey Manager
+
+A native, cross-platform desktop manager for [pico-fido](https://github.com/polhenarejos/pico-fido) running on an ESP32-S3 SuperMini (ESP32-S3FH4R2, 4 MB flash).
+
+> **Status: pre-alpha.** The repository currently contains the project conventions, architecture notes, and the implementation plan. The Tauri application is being scaffolded.
+
+## What it does
+
+- **Firmware bootstrap and update** for pico-fido on ESP32-S3:
+  - resolve the latest official pico-fido release, or pick a local `.bin`
+  - inspect the ESP32-S3 image and its partition table
+  - refuse images that would overwrite the credential partition (`part0`)
+  - back up `part0` before flashing
+  - guide the device into ROM DFU mode
+  - flash the merged image at `0x0` with `espflash`
+  - verify that the device re-enumerates as a CTAP2 HID device
+- **Device dashboard**: firmware version, CTAP versions, AAGUID, PIN retries, resident credential count and capacity.
+- **Resident passkey inventory**: enumerate discoverable credentials through CTAP2 `authenticatorCredentialManagement`, grouped by relying party, with optional local labels and notes.
+- **Backups**: list, verify, and restore the `part0` credential partition.
+
+## What it deliberately does not do
+
+- Modify, patch, or re-sign the pico-fido firmware.
+- Import or export private keys. Hardware passkeys stay on the device.
+- Show non-resident (non-discoverable) credentials: FIDO2 does not store an enumerable list of them on the authenticator.
+- Sync anything to the cloud.
+- Erase the whole flash by default.
+
+## Safety model
+
+Firmware updates are the risky part, so the defaults are conservative:
+
+1. Download only from the official pico-fido GitHub release, or use a file the user selected.
+2. Parse the image header and partition table; abort if the image overlaps `part0`.
+3. Show the SHA-256 before writing.
+4. Back up `part0` before flashing and keep the backup locally with `0600` permissions.
+5. Never run `erase_flash` unless the user explicitly asks for a destructive reinstall.
+6. Detect Secure Boot / Flash Encryption state and warn before writing an incompatible image.
+7. Never persist the device PIN. It is kept in memory for the current operation only.
+
+## Stack
+
+| Layer | Choice |
+|---|---|
+| Desktop shell | Tauri 2 |
+| UI | React + TypeScript + Vite |
+| Core / USB / flashing | Rust |
+| CTAP2 | `ctap-hid-fido2` |
+| ESP32-S3 DFU | `espflash` |
+| Local metadata | SQLite (`rusqlite`) |
+| Releases | GitHub REST API via `reqwest` |
+
+The host application is MIT-licensed. pico-fido itself is AGPL-3.0; it is downloaded as a separate artifact and is not linked into this application.
+
+## Repository layout
+
+```text
+.
+├── crates/passkey-core/     # testable CTAP, image, release, and flashing logic
+├── src-tauri/               # Tauri commands, state, and desktop binary
+├── src/                     # React UI
+├── docs/                    # architecture, firmware update, passkey inventory, ADRs
+└── .github/                 # contribution and issue templates
+```
+
+## Development
+
+Prerequisites: [mise](https://mise.jdx.dev/), plus the platform WebView dependencies for Tauri 2.
+
+```bash
+mise install       # Rust stable and Node 24
+mise run setup     # install frontend and Rust dependencies
+mise run check     # fmt, clippy, tests, frontend build
+mise run dev       # run the desktop app in development mode
+```
+
+On Linux, Tauri 2 needs the usual `webkit2gtk-4.1`, `gtk3`, `libsoup3`, and `librsvg` packages. See the Tauri documentation for your distribution.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md). Commits follow [Conventional Commits](https://www.conventionalcommits.org/), for example:
+
+```text
+feat: add firmware release resolver
+fix: preserve part0 when flashing an update
+docs: document the DFU recovery flow
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+pico-fido is a separate project by Pol Henarejos and is licensed under AGPL-3.0. This repository does not redistribute pico-fido firmware; it downloads official release artifacts at the user's request.

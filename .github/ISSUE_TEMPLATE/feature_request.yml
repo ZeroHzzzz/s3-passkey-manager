@@ -1,0 +1,47 @@
+name: Feature request
+description: Propose a user-visible improvement
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can you not do today, and why does it matter?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the workflow, not only the implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Firmware update
+        - Passkey inventory
+        - Backups
+        - Device dashboard
+        - UI / UX
+        - Cross-platform
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Project constraints
+      options:
+        - label: This proposal keeps the official pico-fido firmware unmodified.
+          required: true
+        - label: This proposal does not add private-key import or export.
+          required: true

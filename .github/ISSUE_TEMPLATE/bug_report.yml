@@ -1,0 +1,58 @@
+name: Bug report
+description: Report a reproducible problem with the manager
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include PINs, private keys, credential IDs from real accounts, or
+        full `part0` backups. Redact logs before pasting them.
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: The app version, release tag, or commit SHA.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "Linux 6.x, Windows 11, macOS 15"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and firmware
+      placeholder: "ESP32-S3 SuperMini FH4R2, pico-fido 8.4"
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest sequence that triggers the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior and logs
+      description: Redact PINs, credentials, serial numbers, and backup contents.
+    validations:
+      required: true
+  - type: checkboxes
+    id: hygiene
+    attributes:
+      label: Checklist
+      options:
+        - label: I removed PINs, private keys, and real credential data from this report.
+          required: true
+        - label: I searched existing issues for the same problem.
+          required: true

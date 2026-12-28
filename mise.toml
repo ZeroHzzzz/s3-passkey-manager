@@ -1,0 +1,24 @@
+[tools]
+node = "24"
+rust = "stable"
+
+[tasks.setup]
+description = "Install frontend and Rust dependencies"
+run = "npm install"
+
+[tasks.check]
+description = "Format, lint, test, and build"
+run = [
+    "cargo fmt --all --check",
+    "cargo clippy --workspace --all-targets -- -D warnings",
+    "cargo test --workspace",
+    "npm run build",
+]
+
+[tasks.dev]
+description = "Run the desktop app in development mode"
+run = "npm run tauri dev"
+
+[tasks.run]
+description = "Build the desktop app"
+run = "npm run tauri build"
