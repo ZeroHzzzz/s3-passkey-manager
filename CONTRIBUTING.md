@@ -21,7 +21,7 @@ Run the full local check before opening a pull request:
 mise run check
 ```
 
-This runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and the frontend build.
+This runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, the frontend build, and `npm test` (Vitest).
 
 ## Commit messages
 

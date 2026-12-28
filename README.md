@@ -78,7 +78,7 @@ Prerequisites: [mise](https://mise.jdx.dev/), plus the platform WebView dependen
 ```bash
 mise install       # Rust stable and Node 24
 mise run setup     # install frontend dependencies and fetch Rust crates
-mise run check     # fmt, clippy, tests, frontend build
+mise run check     # fmt, clippy, Rust + frontend tests, frontend build
 mise run dev       # run the desktop app in development mode
 ```
 
