@@ -150,11 +150,13 @@ impl FirmwareService {
         Ok(backups)
     }
 
-    pub fn get_backup(&self, id: &str) -> Result<BackupInfo, crate::CoreError> {
+    pub fn get_backup(&self, reference: &str) -> Result<BackupInfo, crate::CoreError> {
         self.list_backups()?
             .into_iter()
-            .find(|backup| backup.id == id)
-            .ok_or_else(|| flash::FlashError::Other(format!("backup not found: {id}")).into())
+            .find(|backup| backup.path == reference || backup.id == reference)
+            .ok_or_else(|| {
+                flash::FlashError::Other(format!("backup not found: {reference}")).into()
+            })
     }
 
     fn verify_backup(&self, backup: &BackupInfo) -> Result<Vec<u8>, crate::CoreError> {
@@ -282,6 +284,20 @@ mod tests {
         let listed = reopened.list_backups().unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].path, data_path.to_string_lossy());
+    }
+
+    #[test]
+    fn resolves_backups_by_path_when_ids_collide() {
+        let temp = tempfile::tempdir().unwrap();
+        let service = FirmwareService::with_data_dir(temp.path().to_path_buf()).unwrap();
+        let first = write_backup_files(&temp.path().join("one"), "same.bin");
+        let second = write_backup_files(&temp.path().join("two"), "same.bin");
+        service.remember_external_backup(&first).unwrap();
+        service.remember_external_backup(&second).unwrap();
+
+        assert_eq!(service.list_backups().unwrap().len(), 2);
+        let resolved = service.get_backup(&second.to_string_lossy()).unwrap();
+        assert_eq!(resolved.path, second.to_string_lossy());
     }
 
     #[test]

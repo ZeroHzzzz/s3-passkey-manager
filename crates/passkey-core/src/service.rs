@@ -41,6 +41,7 @@ impl FirmwareService {
             .backup_dir
             .unwrap_or_else(|| data_dir.join("backups"));
         let firmware_dir = data_dir.join("firmware");
+        let _ = fs::create_dir_all(&backup_dir);
         Ok(Self {
             releases: ReleaseClient::new()?,
             data_dir,

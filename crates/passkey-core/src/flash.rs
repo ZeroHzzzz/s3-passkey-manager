@@ -123,16 +123,18 @@ const APP_DESC_VERSION_LEN: usize = 32;
 /// mode where no CTAP device is available.
 pub fn app_version(port: &str) -> Result<Option<String>, FlashError> {
     let data = read_flash_range(port, APP_IMAGE_OFFSET, 0x60)?;
-    let Some(magic) = data.get(0x20..0x24) else {
-        return Ok(None);
-    };
-    if u32::from_le_bytes(magic.try_into().expect("4 bytes")) != APP_DESC_MAGIC {
-        return Ok(None);
+    Ok(parse_app_version(&data))
+}
+
+fn parse_app_version(data: &[u8]) -> Option<String> {
+    let magic = data.get(0x20..0x24)?;
+    if u32::from_le_bytes(magic.try_into().ok()?) != APP_DESC_MAGIC {
+        return None;
     }
-    let raw = &data[APP_DESC_VERSION..APP_DESC_VERSION + APP_DESC_VERSION_LEN];
+    let raw = data.get(APP_DESC_VERSION..APP_DESC_VERSION + APP_DESC_VERSION_LEN)?;
     let end = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
     let version = String::from_utf8_lossy(&raw[..end]).trim().to_string();
-    Ok((!version.is_empty()).then_some(version))
+    (!version.is_empty()).then_some(version)
 }
 
 pub fn write_image(port: &str, image: &Path) -> Result<(), FlashError> {
@@ -165,4 +167,32 @@ pub fn security_report(port: &str) -> Result<SecurityReport, FlashError> {
         flags: info.flags,
         flash_crypt_cnt: info.flash_crypt_cnt,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn descriptor(version: &str) -> Vec<u8> {
+        let mut data = vec![0u8; 0x60];
+        data[0x20..0x24].copy_from_slice(&APP_DESC_MAGIC.to_le_bytes());
+        data[APP_DESC_VERSION..APP_DESC_VERSION + version.len()]
+            .copy_from_slice(version.as_bytes());
+        data
+    }
+
+    #[test]
+    fn parses_descriptor_version() {
+        assert_eq!(
+            parse_app_version(&descriptor("v8.0-dirty")).as_deref(),
+            Some("v8.0-dirty")
+        );
+    }
+
+    #[test]
+    fn rejects_missing_descriptor_or_empty_version() {
+        assert_eq!(parse_app_version(&[0xFF; 0x60]), None);
+        assert_eq!(parse_app_version(&[0x00; 16]), None);
+        assert_eq!(parse_app_version(&descriptor("")), None);
+    }
 }
