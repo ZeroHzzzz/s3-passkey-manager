@@ -1,0 +1,91 @@
+:root {
+  color-scheme: light;
+
+  --bg: #f4f3ee;
+  --bg-elevated: #faf9f5;
+  --surface: #ffffff;
+  --surface-2: #f8f7f2;
+  --surface-3: #f1efe8;
+  --surface-inset: #ebe9e1;
+
+  --ink: #1a1d19;
+  --ink-2: #3d443c;
+  --muted: #6d746a;
+  --faint: #9aa197;
+
+  --border: #e1dfd6;
+  --border-strong: #cfccc0;
+  --border-focus: #2f6b58;
+
+  --accent: #2f6b58;
+  --accent-ink: #ffffff;
+  --accent-soft: #e7f0eb;
+  --accent-line: #9bc4b4;
+
+  --success: #2f7d5b;
+  --success-soft: #e6f2eb;
+  --warning: #94651d;
+  --warning-soft: #f7eeda;
+  --danger: #b23a2e;
+  --danger-soft: #f8e6e2;
+  --info: #3f628f;
+  --info-soft: #e9eef7;
+
+  --shadow-sm: 0 1px 2px rgb(26 29 25 / 4%);
+  --shadow-md: 0 8px 24px rgb(26 29 25 / 6%);
+  --shadow-lg: 0 24px 64px rgb(26 29 25 / 12%);
+
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+
+  --font-sans: "Inter", "SF Pro Text", "Segoe UI", "Noto Sans SC", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", "Cascadia Code", "Menlo", monospace;
+
+  --max-width: 1120px;
+  --sidebar-width: 248px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0, 0.7, 0.3, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0e110f;
+  --bg-elevated: #121613;
+  --surface: #161a17;
+  --surface-2: #1b201c;
+  --surface-3: #202621;
+  --surface-inset: #0b0e0c;
+
+  --ink: #eef0ea;
+  --ink-2: #c6cbc2;
+  --muted: #98a094;
+  --faint: #6d756a;
+
+  --border: #2a302b;
+  --border-strong: #3a423b;
+  --border-focus: #7fc7ad;
+
+  --accent: #7fc7ad;
+  --accent-ink: #0e110f;
+  --accent-soft: #1b2d26;
+  --accent-line: #3f6d5c;
+
+  --success: #7fc7ad;
+  --success-soft: #16281f;
+  --warning: #e0b36a;
+  --warning-soft: #2a2115;
+  --danger: #f08b7d;
+  --danger-soft: #2a1714;
+  --info: #9db8dd;
+  --info-soft: #17202e;
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow-md: 0 12px 32px rgb(0 0 0 / 35%);
+  --shadow-lg: 0 28px 80px rgb(0 0 0 / 50%);
+}

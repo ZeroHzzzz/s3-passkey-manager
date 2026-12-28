@@ -4,7 +4,7 @@ rust = "stable"
 
 [tasks.setup]
 description = "Install frontend and Rust dependencies"
-run = "npm install"
+run = "npm install && cargo fetch"
 
 [tasks.check]
 description = "Format, lint, test, and build"
