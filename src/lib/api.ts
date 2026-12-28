@@ -43,6 +43,10 @@ export const api = {
     return isTauri ? invoke("list_ports") : demo.listPorts();
   },
 
+  dataDir(): Promise<string> {
+    return isTauri ? invoke("data_dir") : demo.dataDir();
+  },
+
   securityReport(port: string): Promise<SecurityReport> {
     return isTauri ? invoke("security_report", { port }) : demo.securityReport();
   },

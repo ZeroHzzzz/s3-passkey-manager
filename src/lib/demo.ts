@@ -296,6 +296,11 @@ export const demo = {
     return [demoPort];
   },
 
+  async dataDir(): Promise<string> {
+    await sleep(120);
+    return "/home/demo/.local/share/passkey-manager";
+  },
+
   async securityReport(): Promise<SecurityReport> {
     await sleep(500);
     return { secureBoot: false, flashEncryption: false, flags: 0, flashCryptCnt: 0 };

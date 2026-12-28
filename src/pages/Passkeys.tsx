@@ -119,7 +119,7 @@ export function Passkeys({ device }: PasskeysProps) {
           <EmptyState
             icon={<Usb size={20} />}
             title="先连接你的安全密钥"
-            description="Passkey 清单需要直接访问 USB HID 设备。插上 ESP32-S3 SuperMini 后回到概览页刷新。"
+            description="Passkey 清单需要直接访问 USB HID 设备。插上 ESP32-S3 SuperMini 后会自动检测。"
           />
         </Card>
       </>

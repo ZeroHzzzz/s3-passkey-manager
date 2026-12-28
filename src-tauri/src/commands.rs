@@ -35,6 +35,13 @@ pub fn list_ports() -> Vec<SerialPortInfo> {
 }
 
 #[tauri::command]
+pub fn data_dir() -> String {
+    passkey_core::default_data_dir()
+        .to_string_lossy()
+        .to_string()
+}
+
+#[tauri::command]
 pub async fn security_report(port: String) -> Result<passkey_core::SecurityReport, String> {
     tauri::async_runtime::spawn_blocking(move || passkey_core::security_report(&port))
         .await

@@ -468,84 +468,6 @@
   font-size: 14px;
 }
 
-.ui-stepper {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-}
-
-.ui-step {
-  position: relative;
-  display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 12px;
-  padding-bottom: 20px;
-}
-
-.ui-step:last-child {
-  padding-bottom: 0;
-}
-
-.ui-step::before {
-  position: absolute;
-  top: 24px;
-  bottom: 0;
-  left: 11px;
-  width: 1px;
-  background: var(--border);
-  content: "";
-}
-
-.ui-step:last-child::before {
-  display: none;
-}
-
-.ui-step__marker {
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 23px;
-  height: 23px;
-  border: 1px solid var(--border-strong);
-  border-radius: 50%;
-  background: var(--surface);
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
-}
-
-.ui-step.is-active .ui-step__marker {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-
-.ui-step.is-done .ui-step__marker {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.ui-step.is-error .ui-step__marker {
-  border-color: var(--danger);
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.ui-step__title {
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 550;
-  line-height: 1.5;
-}
-
-.ui-step__description {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.5;
-}
-
 .ui-progress {
   height: 6px;
   overflow: hidden;
@@ -801,11 +723,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-}
-
-.quick-action__chevron {
-  margin-left: auto;
-  opacity: 0.5;
 }
 
 .pin-gate__body {

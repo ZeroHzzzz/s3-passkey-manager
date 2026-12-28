@@ -1,38 +1,29 @@
 import {
-  Cable,
+  ArrowRight,
   CheckCircle2,
   Download,
-  ExternalLink,
-  FileWarning,
+  FileCheck2,
   FolderOpen,
-  HardDriveDownload,
-  Info,
   Loader2,
   Play,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Usb,
+  X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Badge } from "../components/Badge";
 import { Banner } from "../components/Banner";
 import { Button } from "../components/Button";
-import { Card } from "../components/Card";
 import { CopyButton } from "../components/CopyButton";
 import { LogPanel } from "../components/LogPanel";
+import { Modal } from "../components/Modal";
 import { PageHeader } from "../components/PageHeader";
-import { Stepper, type Step } from "../components/Stepper";
 import { api } from "../lib/api";
 import { useAsyncData, useJob, usePorts } from "../lib/hooks";
-import {
-  errorMessage,
-  formatBytes,
-  formatDate,
-  formatOffset,
-  shortHex,
-} from "../lib/format";
+import { errorMessage, formatBytes, formatDate, formatOffset, shortHex } from "../lib/format";
 import type {
   DeviceInfo,
   FirmwareImageInfo,
@@ -46,27 +37,26 @@ interface FirmwareProps {
   onDeviceRefresh: () => void;
 }
 
-function phaseFor(job: JobInfo | null, image: FirmwareImageInfo | null, port: string | null) {
-  if (!job) {
-    if (image && port) return 3;
-    if (image) return 2;
-    return 0;
+function friendlyReleaseError(message: string): string {
+  if (message.includes("no ESP32-S3") || message.includes("invalid release metadata")) {
+    return "官方 release 中没有找到 ESP32-S3 固件。可以改用本地文件。";
   }
-  if (job.state === "done") return 6;
-  if (job.state === "error") return 1;
-  if (job.progress < 15) return 1;
-  if (job.progress < 30) return 2;
-  if (job.progress < 50) return 3;
-  if (job.progress < 75) return 4;
-  return 5;
+  if (message.includes("GitHub") || message.includes("cannot reach")) {
+    return "无法访问 GitHub release。请检查网络，或改用本地固件。";
+  }
+  return message;
+}
+
+function jobProgress(job: JobInfo | null): number {
+  return job?.progress ?? 0;
 }
 
 export function Firmware({ device, onDeviceRefresh }: FirmwareProps) {
   const releaseState = useAsyncData(() => api.latestRelease(), []);
+  const ports = usePorts();
   const [image, setImage] = useState<FirmwareImageInfo | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
-  const ports = usePorts();
   const [selectedPort, setSelectedPort] = useState<string | null>(null);
   const [backup, setBackup] = useState(true);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -75,6 +65,7 @@ export function Firmware({ device, onDeviceRefresh }: FirmwareProps) {
   const [security, setSecurity] = useState<SecurityReport | null>(null);
   const [securityBusy, setSecurityBusy] = useState(false);
   const [securityError, setSecurityError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
     setSelectedPort((current) => {
@@ -84,18 +75,19 @@ export function Firmware({ device, onDeviceRefresh }: FirmwareProps) {
   }, [ports]);
 
   useEffect(() => {
-    if (job?.state === "done") onDeviceRefresh();
-  }, [job?.state, onDeviceRefresh]);
-
-  useEffect(() => {
     setSecurity(null);
     setSecurityError(null);
   }, [selectedPort]);
+
+  useEffect(() => {
+    if (job?.state === "done") onDeviceRefresh();
+  }, [job?.state, onDeviceRefresh]);
 
   const download = async () => {
     setImageBusy(true);
     setImageError(null);
     setActionError(null);
+    setJobId(null);
     try {
       setImage(await api.downloadLatestFirmware());
     } catch (reason) {
@@ -109,6 +101,7 @@ export function Firmware({ device, onDeviceRefresh }: FirmwareProps) {
     setImageBusy(true);
     setImageError(null);
     setActionError(null);
+    setJobId(null);
     try {
       const path = await api.pickFirmwareFile();
       if (path) setImage(await api.inspectFirmware(path));
@@ -132,8 +125,9 @@ export function Firmware({ device, onDeviceRefresh }: FirmwareProps) {
     }
   };
 
-  const start = async () => {
+  const confirmStart = async () => {
     if (!image || !selectedPort) return;
+    setConfirming(false);
     setActionError(null);
     try {
       const next = await api.startUpdate(image.path, selectedPort, backup);
@@ -143,364 +137,296 @@ export function Firmware({ device, onDeviceRefresh }: FirmwareProps) {
     }
   };
 
-  const steps = useMemo<Step[]>(() => {
-    const phase = phaseFor(job, image, selectedPort);
-    const state = (index: number) => {
-      if (job?.state === "error" && index === phase) return "error" as const;
-      if (phase >= 6) return "done" as const;
-      if (index < phase) return "done" as const;
-      if (index === phase) return "active" as const;
-      return "pending" as const;
-    };
-    return [
-      {
-        title: "获取镜像",
-        description: image?.releaseTag ? `pico-fido ${image.releaseTag}` : "官方 release 或本地文件",
-        state: state(0),
-      },
-      {
-        title: "校验镜像",
-        description: "ESP32-S3 头部、分区表、part0 重叠检查",
-        state: state(1),
-      },
-      {
-        title: "进入 DFU",
-        description: selectedPort ? `检测到 ${selectedPort}` : "按住 BOOT，插拔 USB",
-        state: state(2),
-      },
-      {
-        title: "备份 part0",
-        description: backup ? "写入本地备份，保留 resident keys" : "已跳过备份",
-        state: state(3),
-      },
-      {
-        title: "写入镜像",
-        description: "合并 bin 写入 0x0，不整片 erase",
-        state: state(4),
-      },
-      {
-        title: "验证版本",
-        description: "等待 HID 重新枚举并读取固件版本",
-        state: state(5),
-      },
-    ];
-  }, [job, image, selectedPort, backup]);
-
-  const running = job?.state === "running" || job?.state === "queued";
   const release = releaseState.data;
-  const upToDate = Boolean(device && release && device.firmwareVersion === release.tag.replace(/^v/, ""));
+  const running = job?.state === "running" || job?.state === "queued";
+  const blockedBySecurity = Boolean(security?.secureBoot || security?.flashEncryption);
+  const upToDate = Boolean(
+    device && release && device.firmwareVersion === release.tag.replace(/^v/, ""),
+  );
+  const progress = jobProgress(job);
+  const canStart = Boolean(image && selectedPort && !running && !blockedBySecurity);
+  const statusLabel = !device
+    ? "首次安装"
+    : upToDate
+      ? "已是最新"
+      : release || image
+        ? "可更新"
+        : "待检查";
 
   return (
     <>
       <PageHeader
-        eyebrow="Firmware lifecycle"
+        eyebrow="Firmware"
         title="固件"
-        description="下载官方 pico-fido 固件，校验后通过 ESP32-S3 ROM DFU 写入。更新不会覆盖 part0。"
+        description="首次安装和更新走同一条路径。先备份 part0，再写入合并镜像。"
         actions={
           <>
-            <Button
-              variant="ghost"
-              onClick={releaseState.reload}
-              disabled={releaseState.loading}
-            >
+            <Button variant="ghost" onClick={releaseState.reload} disabled={releaseState.loading}>
               <RefreshCw size={15} className={cx(releaseState.loading && "ui-spin")} />
               检查更新
             </Button>
-            <Button variant="secondary" onClick={pickLocal} disabled={imageBusy}>
+            <Button variant="ghost" onClick={pickLocal} disabled={imageBusy}>
               <FolderOpen size={15} />
-              选择本地文件
+              本地文件
             </Button>
           </>
         }
       />
 
-      <div className="firmware-layout">
-        <div className="stack">
-          <section className="release-card">
-            <div className="ui-inline ui-inline--between">
-              <div className="release-versions">
-                <div className="release-version">
-                  <span className="release-version__label">当前设备</span>
-                  <span className="release-version__value">
-                    {device?.firmwareVersion ?? "—"}
-                  </span>
-                </div>
-                <span className="release-arrow">→</span>
-                <div className="release-version">
-                  <span className="release-version__label">最新 release</span>
-                  <span className="release-version__value release-version__value--muted">
-                    {release?.tag ?? "—"}
-                  </span>
-                </div>
-              </div>
-              {upToDate ? (
-                <Badge tone="success">
-                  <CheckCircle2 size={11} />
-                  已是最新
-                </Badge>
-              ) : (
-                <Badge tone={device ? "accent" : "neutral"}>
-                  {device ? "可更新" : "首次安装"}
-                </Badge>
-              )}
+      <div className="firmware-page">
+        <section className="firmware-card">
+          <div className="firmware-head">
+            <div className="firmware-version-block">
+              <span className="firmware-label">当前设备</span>
+              <span className="firmware-version">{device?.firmwareVersion ?? "—"}</span>
             </div>
-
-            {releaseState.loading && (
-              <div className="ui-inline ui-muted">
-                <Loader2 size={14} className="ui-spin" />
-                正在读取 GitHub release…
-              </div>
-            )}
-            {releaseState.error && <Banner tone="danger">{releaseState.error}</Banner>}
-            {release && (
-              <>
-                <p className="ui-muted text-12">
-                  {release.name} · 发布于 {formatDate(release.publishedAt)} ·{" "}
-                  {release.asset.name} · {formatBytes(release.asset.size)}
-                </p>
-                <div className="release-meta">
-                  <Badge tone="neutral">ESP32-S3</Badge>
-                  <Badge tone="neutral">4 MB flash</Badge>
-                  <Badge tone="neutral">merged bin</Badge>
-                  {release.htmlUrl && (
-                    <button
-                      type="button"
-                      className="ui-copy"
-                      onClick={() => void api.openUrl(release.htmlUrl)}
-                    >
-                      <span>release notes</span>
-                      <ExternalLink size={12} />
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-
-            <div className="release-actions">
-              <Button variant="primary" onClick={download} disabled={imageBusy}>
-                {imageBusy ? <Loader2 size={15} className="ui-spin" /> : <Download size={15} />}
-                {image ? "重新下载" : "下载最新固件"}
-              </Button>
-              {image && (
-                <Button variant="secondary" onClick={() => setImage(null)}>
-                  清除镜像
-                </Button>
-              )}
+            <ArrowRight size={18} className="firmware-arrow" />
+            <div className="firmware-version-block">
+              <span className="firmware-label">最新版本</span>
+              <span className="firmware-version firmware-version--muted">
+                {release?.tag ?? image?.releaseTag ?? "—"}
+              </span>
             </div>
-          </section>
+            <Badge
+              tone={
+                upToDate ? "success" : device && (release || image) ? "accent" : "neutral"
+              }
+            >
+              {statusLabel}
+            </Badge>
+          </div>
 
-          {(imageError || actionError || jobError) && (
-            <Banner tone="danger">{imageError ?? actionError ?? jobError}</Banner>
+          <p className="firmware-description">
+            {release
+              ? `${release.name} · ${formatDate(release.publishedAt)} · 写入 0x0，不覆盖 part0`
+              : "官方 ESP32-S3 合并镜像。下载后会自动校验分区表，再引导你进入 DFU。"}
+          </p>
+
+          {releaseState.loading && (
+            <div className="firmware-loading">
+              <Loader2 size={14} className="ui-spin" />
+              正在读取官方 release…
+            </div>
           )}
 
-          <Card
-            title="更新流程"
-            description="先备份 part0，再写入合并镜像；不执行整片 erase。"
-            actions={
-              job ? (
-                <Badge tone={job.state === "done" ? "success" : job.state === "error" ? "danger" : "accent"}>
-                  {job.state === "done" ? "完成" : job.state === "error" ? "失败" : "进行中"}
-                </Badge>
-              ) : (
-                <Badge tone="neutral">待开始</Badge>
-              )
-            }
-          >
-            <div className="update-panel">
-              <div className="update-status">
-                <div>
-                  <div className="update-status__text">
-                    {job?.message ?? (image ? "镜像已就绪" : "等待选择固件")}
-                  </div>
-                  <div className="update-status__meta">
-                    {job
-                      ? `${job.progress}% · ${job.kind}`
-                      : selectedPort
-                        ? `DFU 端口 ${selectedPort}`
-                        : "未检测到 ESP32-S3 下载端口"}
-                  </div>
-                </div>
-                {running ? (
-                  <Loader2 size={18} className="ui-spin ui-muted" />
-                ) : job?.state === "done" ? (
-                  <CheckCircle2 size={18} className="ui-muted" />
-                ) : (
-                  <HardDriveDownload size={18} className="ui-muted" />
-                )}
-              </div>
+          {releaseState.error && (
+            <Banner tone="warning" title="无法获取官方 release">
+              {friendlyReleaseError(releaseState.error)} 也可以直接选择本地 `.bin`。
+            </Banner>
+          )}
 
+          {image && (
+            <div className="firmware-file">
+              <div className="firmware-file__icon">
+                <FileCheck2 size={18} />
+              </div>
+              <div className="firmware-file__copy">
+                <strong>{image.path.split("/").at(-1)}</strong>
+                <span>
+                  {formatBytes(image.size)} · {image.flashSizeText} · part0 保留
+                </span>
+              </div>
+              <CopyButton
+                value={image.sha256}
+                display={shortHex(image.sha256, 8, 6)}
+                label="复制 SHA-256"
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setImage(null);
+                  setJobId(null);
+                }}
+                disabled={running}
+              >
+                <X size={13} />
+                更换
+              </Button>
+            </div>
+          )}
+
+          <div className="firmware-actions">
+            {image ? (
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={() => setConfirming(true)}
+                disabled={!canStart}
+              >
+                {running ? (
+                  <Loader2 size={16} className="ui-spin" />
+                ) : blockedBySecurity ? (
+                  <ShieldAlert size={16} />
+                ) : (
+                  <Play size={16} />
+                )}
+                {running
+                  ? "更新中…"
+                  : blockedBySecurity
+                    ? "安全状态不允许"
+                    : selectedPort
+                      ? device
+                        ? "开始更新"
+                        : "开始首次安装"
+                      : "等待进入 DFU"}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                size="lg"
+                onClick={download}
+                disabled={imageBusy || releaseState.loading || !release}
+              >
+                {imageBusy ? (
+                  <Loader2 size={16} className="ui-spin" />
+                ) : (
+                  <Download size={16} />
+                )}
+                {imageBusy ? "正在下载" : upToDate ? "重新安装固件" : "下载最新固件"}
+              </Button>
+            )}
+
+            {upToDate && !image && (
+              <span className="ui-hint">当前已是最新，仍可重新安装。</span>
+            )}
+
+            {image && (
+              <label className="ui-check firmware-backup">
+                <input
+                  type="checkbox"
+                  checked={backup}
+                  onChange={(event) => setBackup(event.target.checked)}
+                  disabled={running}
+                />
+                刷写前备份 part0
+              </label>
+            )}
+          </div>
+
+          {image && !selectedPort && (
+            <div className="dfu-inline">
+              <span className="dfu-inline__title">进入 DFU</span>
+              <span>
+                <b>1</b> 按住 <span className="ui-key">BOOT</span>
+              </span>
+              <ArrowRight size={12} />
+              <span>
+                <b>2</b> 插拔 USB
+              </span>
+              <ArrowRight size={12} />
+              <span>
+                <b>3</b> 松开 <span className="ui-key">BOOT</span>
+              </span>
+              <span className="dfu-inline__detect">
+                <Loader2 size={12} className="ui-spin" />
+                正在检测
+              </span>
+            </div>
+          )}
+
+          {image && selectedPort && (
+            <div className="firmware-port">
+              <Usb size={13} />
+              DFU 端口 <code>{selectedPort}</code>
+              {ports.length > 1 && (
+                <select
+                  className="ui-input firmware-port__select"
+                  value={selectedPort}
+                  onChange={(event) => setSelectedPort(event.target.value)}
+                  disabled={running}
+                >
+                  {ports.map((port) => (
+                    <option key={port.device} value={port.device}>
+                      {port.device}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+
+          {imageError && <Banner tone="danger">{imageError}</Banner>}
+          {actionError && <Banner tone="danger">{actionError}</Banner>}
+          {jobError && <Banner tone="danger">{jobError}</Banner>}
+
+          {job && (
+            <div className="update-simple">
+              <div className="update-simple__row">
+                <span className="update-simple__message">
+                  {job.state === "done" ? (
+                    <CheckCircle2 size={15} />
+                  ) : running ? (
+                    <Loader2 size={15} className="ui-spin" />
+                  ) : null}
+                  {job.message}
+                </span>
+                <span className="update-simple__percent">{progress}%</span>
+              </div>
               <div className="ui-progress">
                 <div
                   className={cx(
                     "ui-progress__bar",
-                    running && !job?.progress && "ui-progress__bar--indeterminate",
+                    running && progress === 0 && "ui-progress__bar--indeterminate",
                   )}
-                  style={{ width: `${job?.progress ?? 0}%` }}
+                  style={{ width: `${progress}%` }}
                 />
               </div>
+              {job.state === "done" && (
+                <Banner tone="accent">
+                  更新完成。设备已重新连接，正在读取新的固件版本。
+                </Banner>
+              )}
+              {job.log.length > 0 && (
+                <details className="advanced advanced--log" open={running}>
+                  <summary>查看日志</summary>
+                  <LogPanel lines={job.log} />
+                </details>
+              )}
+            </div>
+          )}
 
-              <Stepper steps={steps} />
-
-              <div className="ui-divider" />
-
-              <div className="stack">
-                <label className="ui-field">
-                  <span className="ui-label">DFU 端口</span>
-                  <select
-                    className="ui-input"
-                    value={selectedPort ?? ""}
-                    onChange={(event) => setSelectedPort(event.target.value || null)}
-                    disabled={running}
-                  >
-                    <option value="">未检测到下载端口</option>
-                    {ports.map((port) => (
-                      <option key={port.device} value={port.device}>
-                        {port.device} · {port.description ?? "ESP32-S3"}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="ui-hint">
-                    如果列表为空：按住 BOOT，插拔 USB（或按 RESET），然后松开 BOOT。
-                  </span>
-                </label>
-
-                <label className="ui-check">
-                  <input
-                    type="checkbox"
-                    checked={backup}
-                    onChange={(event) => setBackup(event.target.checked)}
-                    disabled={running}
-                  />
-                  刷写前备份 part0（推荐，保留 resident keys）
-                </label>
-
-                <div className="ui-inline">
-                  <Button
-                    variant="primary"
-                    onClick={start}
-                    disabled={!image || !selectedPort || running || imageBusy}
-                  >
-                    <Play size={15} />
-                    {running ? "更新中…" : device ? "开始更新" : "开始首次安装"}
-                  </Button>
-                  {!selectedPort && (
-                    <span className="ui-hint">
-                      <Cable size={12} /> 等待设备进入 DFU
+          <details className="advanced">
+            <summary>镜像详情、备份与安全</summary>
+            <div className="advanced__body">
+              {image ? (
+                <div className="image-meta">
+                  <div className="image-meta__row">
+                    <span className="image-meta__label">大小</span>
+                    <span className="image-meta__value">{formatBytes(image.size)}</span>
+                  </div>
+                  <div className="image-meta__row">
+                    <span className="image-meta__label">Flash</span>
+                    <span className="image-meta__value">
+                      {image.flashSizeText} · {image.flashMode} · {image.flashFreq}
                     </span>
+                  </div>
+                  <div className="image-meta__row">
+                    <span className="image-meta__label">SHA-256</span>
+                    <CopyButton value={image.sha256} display={shortHex(image.sha256, 10, 8)} />
+                  </div>
+                  {image.credentialPartition && (
+                    <div className="image-meta__row">
+                      <span className="image-meta__label">part0</span>
+                      <span className="image-meta__value">
+                        {formatOffset(image.credentialPartition.offset)} ·{" "}
+                        {formatBytes(image.credentialPartition.size)}
+                      </span>
+                    </div>
                   )}
                 </div>
-              </div>
+              ) : (
+                <p className="ui-muted text-12">
+                  还没有选择镜像。下载官方 release，或从本地选择一个 ESP32-S3 合并 bin。
+                </p>
+              )}
 
-              {job && job.log.length > 0 && <LogPanel lines={job.log} />}
-            </div>
-          </Card>
-        </div>
-
-        <div className="stack">
-          <Card title="镜像详情" description="写入前会再次执行同样的校验。">
-            {image ? (
-              <div className="image-meta">
-                <div className="image-meta__row">
-                  <span className="image-meta__label">文件</span>
-                  <span className="image-meta__value">{image.path.split("/").at(-1)}</span>
-                </div>
-                <div className="image-meta__row">
-                  <span className="image-meta__label">大小</span>
-                  <span className="image-meta__value">{formatBytes(image.size)}</span>
-                </div>
-                <div className="image-meta__row">
-                  <span className="image-meta__label">Flash</span>
-                  <span className="image-meta__value">
-                    {image.flashSizeText} · {image.flashMode} · {image.flashFreq}
-                  </span>
-                </div>
-                <div className="image-meta__row">
-                  <span className="image-meta__label">SHA-256</span>
-                  <CopyButton
-                    value={image.sha256}
-                    display={shortHex(image.sha256, 10, 8)}
-                    label="复制 SHA-256"
-                  />
-                </div>
-                {image.credentialPartition && (
-                  <div className="image-meta__row">
-                    <span className="image-meta__label">part0</span>
-                    <span className="image-meta__value">
-                      {formatOffset(image.credentialPartition.offset)} ·{" "}
-                      {formatBytes(image.credentialPartition.size)}
-                    </span>
-                  </div>
-                )}
-                {image.appPartition && (
-                  <div className="image-meta__row">
-                    <span className="image-meta__label">app</span>
-                    <span className="image-meta__value">
-                      {formatOffset(image.appPartition.offset)} ·{" "}
-                      {formatBytes(image.appPartition.size)}
-                    </span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="ui-muted text-12">
-                还没有选择镜像。可以下载官方 release，或从本地选择一个 ESP32-S3 合并 bin。
-              </div>
-            )}
-
-            {image && image.warnings.length > 0 && (
-              <div className="mt-14">
-                <Banner tone="warning" title="镜像带有警告" icon={<FileWarning size={15} />}>
+              {image && image.warnings.length > 0 && (
+                <Banner tone="warning" title="镜像带有警告">
                   {image.warnings.join("；")}
                 </Banner>
-              </div>
-            )}
-          </Card>
+              )}
 
-          <Card title="DFU 操作" description="pico-fido 当前没有软件重启到下载模式的命令。">
-            <div className="dfu-instructions">
-              <div className="dfu-step">
-                <span className="dfu-step__num">1</span>
-                <span>
-                  按住板上的 <span className="ui-key">BOOT</span> 键。
-                </span>
-              </div>
-              <div className="dfu-step">
-                <span className="dfu-step__num">2</span>
-                <span>
-                  插拔 USB，或按一下 <span className="ui-key">RESET</span>。
-                </span>
-              </div>
-              <div className="dfu-step">
-                <span className="dfu-step__num">3</span>
-                <span>松开 BOOT，等待端口列表里出现 ESP32-S3。</span>
-              </div>
-              <div className="dfu-step">
-                <span className="dfu-step__num">4</span>
-                <span>点击“开始更新”。刷写完成后设备会自动重启。</span>
-              </div>
-            </div>
-            <div className="mt-14">
-              <Banner tone="info" icon={<Usb size={15} />}>
-                ESP32-S3 的 USB Serial/JTAG 端口在设备正常运行时不可见，因为 pico-fido 的
-                USB OTG 占用了 PHY。必须进入 ROM 下载模式。
-              </Banner>
-            </div>
-          </Card>
-
-          <Card title="安全边界" description="更新器不会替你处理 eFuse。">
-            <div className="stack">
-              <div className="ui-inline">
-                <ShieldCheck size={15} className="ui-muted" />
-                <span className="ui-muted">写入前检查镜像不会覆盖 part0</span>
-              </div>
-              <div className="ui-inline">
-                <ShieldAlert size={15} className="ui-muted" />
-                <span className="ui-muted">Secure Boot 设备需要匹配签名的镜像</span>
-              </div>
-              <div className="ui-inline">
-                <Info size={15} className="ui-muted" />
-                <span className="ui-muted">官方二进制没有独立校验和签名，SHA-256 只用于比对</span>
-              </div>
               <div className="ui-inline ui-inline--between">
                 <span className="ui-muted">eFuse 安全状态</span>
                 <Button
@@ -524,29 +450,80 @@ export function Firmware({ device, onDeviceRefresh }: FirmwareProps) {
                     </Badge>
                   </div>
                   {security.secureBoot && (
-                    <Banner tone="warning">
-                      Secure Boot 已启用。更新器会拒绝写入未签名的镜像；请使用匹配 eFuse
+                    <Banner tone="danger">
+                      Secure Boot 已启用。更新器会拒绝未签名镜像；请使用匹配 eFuse
                       的设备密钥签名。
                     </Banner>
                   )}
                   {security.flashEncryption && (
                     <Banner tone="warning">
-                      Flash Encryption 已启用。明文镜像可能无法启动，更新前请确认镜像已按设备
-                      的加密方式处理。
+                      Flash Encryption 已启用。明文镜像可能无法启动，请确认镜像已按设备方式处理。
                     </Banner>
                   )}
                 </div>
               )}
-              {device?.secureBoot === false && (
-                <Banner tone="warning">
-                  当前设备未启用 Secure Boot / Flash Encryption。更新可以正常进行，但设备丢失后
-                  part0 可能被读取。
-                </Banner>
+
+              <div className="ui-inline">
+                <ShieldCheck size={14} className="ui-muted" />
+                <span className="ui-hint">更新不会整片 erase；part0 会先备份。</span>
+              </div>
+              {release?.htmlUrl && (
+                <button
+                  type="button"
+                  className="ui-copy"
+                  onClick={() => void api.openUrl(release.htmlUrl)}
+                >
+                  <span>release notes</span>
+                  <ArrowRight size={12} />
+                </button>
               )}
             </div>
-          </Card>
-        </div>
+          </details>
+        </section>
       </div>
+
+      <Modal
+        open={confirming}
+        title="确认刷写固件"
+        onClose={() => setConfirming(false)}
+        footer={
+          <>
+            <Button onClick={() => setConfirming(false)}>取消</Button>
+            <Button
+              variant="primary"
+              onClick={confirmStart}
+              disabled={!canStart || !image}
+            >
+              {device ? "确认更新" : "确认安装"}
+            </Button>
+          </>
+        }
+      >
+        {image && (
+          <div className="stack">
+            <p>
+              将把 <strong>{image.path.split("/").at(-1)}</strong> 写入{" "}
+              <code>{selectedPort ?? "未选择的端口"}</code>。
+            </p>
+            <dl className="ui-kv">
+              <dt>目标版本</dt>
+              <dd>{image.releaseTag ?? "本地镜像"}</dd>
+              <dt>大小</dt>
+              <dd>{formatBytes(image.size)}</dd>
+              <dt>SHA-256</dt>
+              <dd className="mono">{shortHex(image.sha256, 12, 10)}</dd>
+              <dt>part0</dt>
+              <dd>{backup ? "刷写前自动备份" : "不备份（不推荐）"}</dd>
+            </dl>
+            {blockedBySecurity && (
+              <Banner tone="danger">
+                目标设备启用了 Secure Boot / Flash Encryption，更新器拒绝未签名镜像。
+              </Banner>
+            )}
+            <Banner tone="info">正式写入前不会清空整片 flash；更新期间不要拔掉 USB。</Banner>
+          </div>
+        )}
+      </Modal>
     </>
   );
 }

@@ -27,6 +27,7 @@ pub fn run() {
             commands::device_info,
             commands::list_credentials,
             commands::list_ports,
+            commands::data_dir,
             commands::security_report,
             commands::latest_release,
             commands::download_latest_firmware,

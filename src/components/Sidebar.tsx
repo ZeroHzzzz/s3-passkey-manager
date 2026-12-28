@@ -88,7 +88,7 @@ export function Sidebar({
           ) : (
             <>
               <div>未检测到安全密钥</div>
-              <div>插上 USB 后刷新</div>
+              <div>插上 USB 后自动检测</div>
             </>
           )}
         </div>

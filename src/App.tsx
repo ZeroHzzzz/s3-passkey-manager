@@ -5,39 +5,39 @@ import { Backups } from "./pages/Backups";
 import { Settings } from "./pages/Settings";
 import { AppShell } from "./components/AppShell";
 import { api } from "./lib/api";
-import { useAsyncData, useHashRoute, useTheme } from "./lib/hooks";
+import { useDevice, useHashRoute, useTheme } from "./lib/hooks";
 
 function App() {
   const { mode, setMode } = useTheme();
   const { page, navigate } = useHashRoute();
-  const deviceState = useAsyncData(() => api.deviceInfo(), []);
+  const deviceState = useDevice(page !== "passkeys");
 
   return (
     <AppShell
       page={page}
       onNavigate={navigate}
-      device={deviceState.data}
+      device={deviceState.device}
       themeMode={mode}
       onThemeChange={setMode}
       demo={api.isDemo}
     >
       {page === "dashboard" && (
         <Dashboard
-          device={deviceState.data}
+          device={deviceState.device}
           loading={deviceState.loading}
           error={deviceState.error}
-          onRefresh={deviceState.reload}
+          onRefresh={deviceState.refresh}
           onNavigate={navigate}
         />
       )}
-      {page === "passkeys" && <Passkeys device={deviceState.data} />}
+      {page === "passkeys" && <Passkeys device={deviceState.device} />}
       {page === "firmware" && (
-        <Firmware device={deviceState.data} onDeviceRefresh={deviceState.reload} />
+        <Firmware device={deviceState.device} onDeviceRefresh={deviceState.refresh} />
       )}
-      {page === "backups" && <Backups device={deviceState.data} />}
+      {page === "backups" && <Backups device={deviceState.device} />}
       {page === "settings" && (
         <Settings
-          device={deviceState.data}
+          device={deviceState.device}
           themeMode={mode}
           onThemeChange={setMode}
           demo={api.isDemo}

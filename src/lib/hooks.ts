@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 
 import { api } from "./api";
 import { errorMessage } from "./format";
-import type { JobInfo, PageId, SerialPortInfo, ThemeMode } from "./types";
+import type {
+  DeviceInfo,
+  JobInfo,
+  PageId,
+  SerialPortInfo,
+  ThemeMode,
+} from "./types";
 
 const THEME_KEY = "s3pm.theme";
 const PAGES: PageId[] = ["dashboard", "passkeys", "firmware", "backups", "settings"];
@@ -87,6 +93,44 @@ export function useAsyncData<T>(loader: () => Promise<T>, deps: unknown[]) {
   const reload = useCallback(() => setVersion((current) => current + 1), []);
 
   return { data, loading, error, reload };
+}
+
+export function useDevice(poll = true) {
+  const [device, setDevice] = useState<DeviceInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const tick = useCallback(async () => {
+    try {
+      setDevice(await api.deviceInfo());
+      setError(null);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      await tick();
+    } finally {
+      setLoading(false);
+    }
+  }, [tick]);
+
+  useEffect(() => {
+    void tick();
+  }, [tick]);
+
+  useEffect(() => {
+    if (!poll) return;
+    const timer = window.setInterval(tick, 4000);
+    return () => window.clearInterval(timer);
+  }, [poll, tick]);
+
+  return { device, loading, error, refresh };
 }
 
 export function usePorts(intervalMs = 2500) {
