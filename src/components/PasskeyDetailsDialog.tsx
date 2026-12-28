@@ -15,7 +15,7 @@ export function PasskeyDetailsDialog({ credential, onClose }: PasskeyDetailsDial
   return (
     <Modal
       open={credential !== null}
-      title="Passkey 详情"
+      title="通行密钥详情"
       onClose={onClose}
       footer={<Button onClick={onClose}>关闭</Button>}
     >

@@ -38,6 +38,10 @@ export function FirmwareProgress({ job, running }: FirmwareProgressProps) {
           style={{ width: `${progress}%` }}
         />
       </div>
+      {running && (
+        <p className="ui-hint">更新期间不要拔掉 USB，也不要离开此页。</p>
+      )}
+      {job.state === "error" && job.error && <Banner tone="danger">{job.error}</Banner>}
       {job.state === "done" && (
         <Banner tone="accent">
           写入完成。若设备没有重新出现，请拔插 USB 或按 RESET。

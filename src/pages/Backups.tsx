@@ -31,6 +31,7 @@ export function Backups({ device, ports, embedded = false }: BackupsProps) {
   const backupDir = useBackupDirectory();
   const [askBackupPath] = useAskBackupPath();
   const [selectedPort, setSelectedPort] = useDfuPort(ports);
+  const dfuPorts = ports.filter((port) => port.isDfu);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -51,13 +52,6 @@ export function Backups({ device, ports, embedded = false }: BackupsProps) {
         }
       }
       const backup = await api.createBackup(selectedPort, target);
-      if (target) {
-        const parent = target.replace(/[\\/][^\\/]+$/, "");
-        if (parent) {
-          await api.setBackupDir(parent);
-          backupDir.reload();
-        }
-      }
       setNotice(`备份已创建：${backup.path}`);
       backups.reload();
     } catch (reason) {
@@ -132,7 +126,7 @@ export function Backups({ device, ports, embedded = false }: BackupsProps) {
                 disabled={busy}
               >
                 <option value="">未检测到下载端口</option>
-                {ports.map((port) => (
+                {dfuPorts.map((port) => (
                   <option key={port.device} value={port.device}>
                     {port.device}（{port.description ?? "ESP32-S3"}）
                   </option>
@@ -145,7 +139,10 @@ export function Backups({ device, ports, embedded = false }: BackupsProps) {
             <BackupLocation
               path={backupDir.path}
               error={backupDir.error}
-              onChange={backupDir.choose}
+              onChange={async () => {
+                await backupDir.choose();
+                backups.reload();
+              }}
               disabled={busy}
             />
             {askBackupPath && <span className="ui-hint">创建前会弹出保存对话框。</span>}

@@ -74,9 +74,6 @@ export function Sidebar({
             >
               <Icon size={17} />
               <span>{item.label}</span>
-              {item.id === "passkeys" && device?.residentCredentials != null && (
-                <span className="nav-count">{device.residentCredentials}</span>
-              )}
             </button>
           );
         })}

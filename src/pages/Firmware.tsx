@@ -20,6 +20,7 @@ import {
 } from "../lib/hooks";
 import {
   backupFileName,
+  compareFirmwareVersions,
   errorMessage,
   firmwareVersionNumber,
   formatDate,
@@ -57,6 +58,7 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
   const [selectedPort, setSelectedPort] = useDfuPort(ports);
   const [backup, setBackup] = useState(true);
   const [jobId, setJobId] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const { job, error: jobError } = useJob(jobId);
   const backupDir = useBackupDirectory();
   const [askBackupPath] = useAskBackupPath();
@@ -76,10 +78,13 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
   }, [selectedPort]);
 
   useEffect(() => {
+    if (job?.state === "done" || job?.state === "error" || jobError) {
+      setStarting(false);
+    }
     if (job?.state !== "done") return;
     flashVersion.reload();
     onDeviceRefresh();
-  }, [job?.state, onDeviceRefresh, flashVersion.reload]);
+  }, [job?.state, jobError, onDeviceRefresh, flashVersion.reload]);
 
   const download = async () => {
     setImageBusy(true);
@@ -128,18 +133,19 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
     setActionError(null);
     try {
       let target: string | null = null;
-      if (backup && askBackupPath) {
+      if (wantsBackup && askBackupPath) {
         target = await api.pickBackupFile(backupFileName());
         if (!target) return;
-        const parent = target.replace(/[\\/][^\\/]+$/, "");
-        if (parent) {
-          await api.setBackupDir(parent);
-          backupDir.reload();
-        }
       }
       setConfirming(false);
-      const next = await api.startUpdate(image.path, selectedPort, backup, target);
-      setJobId(next.id);
+      setStarting(true);
+      try {
+        const next = await api.startUpdate(image.path, selectedPort, wantsBackup, target);
+        setJobId(next.id);
+      } catch (reason) {
+        setStarting(false);
+        setActionError(errorMessage(reason));
+      }
     } catch (reason) {
       setActionError(errorMessage(reason));
     }
@@ -147,22 +153,37 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
 
   const release = releaseState.data;
   const running = job?.state === "running" || job?.state === "queued";
+  const updateBusy = running || starting;
   const blockedBySecurity = Boolean(security?.secureBoot || security?.flashEncryption);
   const currentVersion = device?.firmwareVersion ?? flashVersion.data ?? null;
   const hasFirmware = Boolean(currentVersion);
+  const wantsBackup = backup && hasFirmware;
   const currentNumber = firmwareVersionNumber(currentVersion);
   const targetNumber = firmwareVersionNumber(release?.tag);
-  const upToDate = Boolean(currentNumber && targetNumber && currentNumber === targetNumber);
-  const canStart = Boolean(image && selectedPort && !running && !blockedBySecurity);
+  const comparison =
+    currentNumber && targetNumber
+      ? compareFirmwareVersions(currentNumber, targetNumber)
+      : null;
+  const upToDate = comparison === 0;
+  const newer = comparison !== null && comparison > 0;
+  const canStart = Boolean(
+    image && selectedPort && !updateBusy && !blockedBySecurity && !flashVersion.loading,
+  );
   const statusLabel = !hasFirmware
-    ? release || image
-      ? "首次安装"
-      : "待检查"
+    ? !device && flashVersion.error
+      ? "无法读取 Flash"
+      : flashVersion.loading && !device
+        ? "读取中…"
+        : release || image
+          ? "首次安装"
+          : "待检查"
     : upToDate
       ? "已是最新"
-      : release || image
-        ? "可更新"
-        : "待检查";
+      : newer
+        ? "高于最新版本"
+        : release || image
+          ? "可更新"
+          : "待检查";
 
   const headerActions = (
     <>
@@ -196,7 +217,8 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
             <div className="firmware-version-block">
               <span className="firmware-label">{device ? "当前设备" : "Flash 固件"}</span>
               <span className="firmware-version">
-                {device?.firmwareVersion ?? flashVersion.data ?? "—"}
+                {device?.firmwareVersion ??
+                  (flashVersion.loading ? "读取中…" : (flashVersion.data ?? "—"))}
               </span>
             </div>
             <ArrowRight size={18} className="firmware-arrow" />
@@ -245,14 +267,15 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
             image={image}
             ports={ports}
             port={selectedPort}
-            running={running}
+            running={updateBusy}
             imageBusy={imageBusy}
             blockedBySecurity={blockedBySecurity}
             canStart={canStart}
             canDownload={!imageBusy && !releaseState.loading && Boolean(release)}
             upToDate={upToDate}
+            newer={newer}
             hasFirmware={hasFirmware}
-            backup={backup}
+            backup={wantsBackup}
             onStart={() => setConfirming(true)}
             onDownload={download}
             onBackupChange={setBackup}
@@ -263,14 +286,14 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
           {actionError && <Banner tone="danger">{actionError}</Banner>}
           {jobError && <Banner tone="danger">{jobError}</Banner>}
 
-          <FirmwareProgress job={job} running={running} />
+          <FirmwareProgress job={job} running={updateBusy} />
 
       <FirmwareDetails
         image={image}
         release={release}
         hasPort={Boolean(selectedPort)}
-        running={running}
-        security={security}
+            running={updateBusy}
+            security={security}
         securityBusy={securityBusy}
         securityError={securityError}
         onCheckSecurity={checkSecurity}
@@ -282,7 +305,7 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
         open={confirming}
         image={image}
         port={selectedPort}
-        backup={backup}
+        backup={wantsBackup}
         blockedBySecurity={blockedBySecurity}
         canStart={canStart}
         hasFirmware={hasFirmware}

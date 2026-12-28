@@ -14,6 +14,7 @@ interface FirmwareActionsProps {
   canStart: boolean;
   canDownload: boolean;
   upToDate: boolean;
+  newer: boolean;
   backup: boolean;
   onStart: () => void;
   onDownload: () => void;
@@ -32,12 +33,15 @@ export function FirmwareActions({
   canStart,
   canDownload,
   upToDate,
+  newer,
   backup,
   onStart,
   onDownload,
   onBackupChange,
   onPortChange,
 }: FirmwareActionsProps) {
+  const dfuPorts = ports.filter((item) => item.isDfu);
+
   return (
     <>
       <div className="firmware-actions">
@@ -55,9 +59,13 @@ export function FirmwareActions({
               : blockedBySecurity
                 ? "安全状态不允许"
                 : port
-                  ? hasFirmware
-                    ? "开始更新"
-                    : "开始首次安装"
+                  ? upToDate
+                    ? "重新安装"
+                    : newer
+                      ? "覆盖安装"
+                      : hasFirmware
+                        ? "开始更新"
+                        : "开始首次安装"
                   : "等待进入 DFU"}
           </Button>
         ) : (
@@ -79,11 +87,11 @@ export function FirmwareActions({
           <label className="ui-check firmware-backup">
             <input
               type="checkbox"
-              checked={backup}
+              checked={backup && hasFirmware}
               onChange={(event) => onBackupChange(event.target.checked)}
-              disabled={running}
+              disabled={running || !hasFirmware}
             />
-            刷写前备份 part0
+            {hasFirmware ? "刷写前备份 part0" : "空片，没有 part0 可备份"}
           </label>
         )}
       </div>
@@ -113,14 +121,14 @@ export function FirmwareActions({
         <div className="firmware-port">
           <Usb size={13} />
           DFU 端口 <code>{port}</code>
-          {ports.length > 1 && (
+          {dfuPorts.length > 1 && (
             <select
               className="ui-input firmware-port__select"
               value={port}
               onChange={(event) => onPortChange(event.target.value)}
               disabled={running}
             >
-              {ports.map((item) => (
+              {dfuPorts.map((item) => (
                 <option key={item.device} value={item.device}>
                   {item.device}
                 </option>

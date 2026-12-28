@@ -312,6 +312,73 @@
   font-size: 11px;
 }
 
+.pin-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pin-panel__main {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.pin-panel__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.pin-panel__icon.is-success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.pin-panel__icon.is-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.pin-panel__icon.is-danger {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.pin-panel__copy {
+  flex: 1;
+  min-width: 200px;
+}
+
+.pin-panel__title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pin-panel__title-row h3 {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.pin-panel__copy p {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pin-panel__main > .ui-button {
+  margin-left: auto;
+}
+
 .notice-strip {
   display: flex;
   align-items: flex-start;

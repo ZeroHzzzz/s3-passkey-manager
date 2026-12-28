@@ -20,13 +20,14 @@ import { PasskeyTable } from "../components/PasskeyTable";
 import { PinGate, type PinGateMode } from "../components/PinGate";
 import { Segmented } from "../components/Segmented";
 import { api } from "../lib/api";
-import { errorMessage, pinErrorMessage } from "../lib/format";
+import type { PasskeySession } from "../lib/session";
 import type { Navigate, PasskeyCredential, PresenceState } from "../lib/types";
 import { cx } from "../lib/cx";
 
 interface PasskeysProps {
   presence: PresenceState;
   onNavigate: Navigate;
+  session: PasskeySession;
 }
 
 type Filter = "all" | "noted" | "imported";
@@ -37,79 +38,22 @@ const filters: Array<{ id: Filter; label: string }> = [
   { id: "imported", label: "已导入" },
 ];
 
-export function Passkeys({ presence, onNavigate }: PasskeysProps) {
+export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
   const device = presence.device;
-  const [pin, setPin] = useState<string | null>(null);
-  const [credentials, setCredentials] = useState<PasskeyCredential[]>([]);
-  const [unlocking, setUnlocking] = useState(false);
-  const [unlockError, setUnlockError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<PasskeyCredential | null>(null);
-  const pinMinLength = device?.pinMinLength ?? 4;
-
-  const failPin = (reason: unknown, action: "set" | "unlock") => {
-    setUnlockError(pinErrorMessage(errorMessage(reason), pinMinLength, action));
-    presence.refresh();
-  };
-
-  // A PIN/UV auth token is scoped to one CTAP session, so every read reopens the device.
-  const loadCredentials = async (value: string) => {
-    const result = await api.listCredentials(value);
-    setCredentials(result);
-    setPin(value);
-  };
-
-  const unlock = async (value: string) => {
-    setUnlocking(true);
-    setUnlockError(null);
-    try {
-      await loadCredentials(value);
-    } catch (reason) {
-      failPin(reason, "unlock");
-    } finally {
-      setUnlocking(false);
-    }
-  };
-
-  const setupPin = async (value: string) => {
-    setUnlocking(true);
-    setUnlockError(null);
-    try {
-      await api.setPin(value);
-      await loadCredentials(value);
-      presence.refresh();
-    } catch (reason) {
-      failPin(reason, "set");
-    } finally {
-      setUnlocking(false);
-    }
-  };
-
-  const refresh = async () => {
-    if (!pin) return;
-    setUnlocking(true);
-    setUnlockError(null);
-    try {
-      await loadCredentials(pin);
-    } catch (reason) {
-      failPin(reason, "unlock");
-    } finally {
-      setUnlocking(false);
-    }
-  };
 
   const lock = () => {
-    setPin(null);
-    setCredentials([]);
-    setUnlockError(null);
+    session.lock();
     setQuery("");
     setFilter("all");
+    setSelected(null);
   };
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return credentials.filter((credential) => {
+    return session.credentials.filter((credential) => {
       if (filter === "noted" && !credential.note) return false;
       if (filter === "imported" && !credential.imported) return false;
       if (!needle) return true;
@@ -124,20 +68,20 @@ export function Passkeys({ presence, onNavigate }: PasskeysProps) {
         .filter(Boolean)
         .some((value) => value?.toLowerCase().includes(needle));
     });
-  }, [credentials, filter, query]);
+  }, [session.credentials, filter, query]);
 
   if (!device) {
     return <PasskeyPresenceNotice presence={presence} onNavigate={onNavigate} />;
   }
 
-  if (!pin) {
+  if (!session.unlocked) {
     const pinMode: PinGateMode =
       device.pinRetries === 0 ? "locked" : device.clientPin ? "set" : "unset";
     return (
       <>
         <PageHeader
           eyebrow="Resident credentials"
-          title="Passkeys"
+          title="通行密钥"
           description={
             pinMode === "unset"
               ? "设置设备 PIN 后读取 resident passkey。"
@@ -157,13 +101,13 @@ export function Passkeys({ presence, onNavigate }: PasskeysProps) {
         )}
         <PinGate
           mode={pinMode}
-          minLength={pinMinLength}
+          minLength={device.pinMinLength ?? 4}
           retries={device.pinRetries}
-          loading={unlocking}
-          error={unlockError}
+          loading={session.loading}
+          error={session.unlockError}
           demo={api.isDemo}
-          onUnlock={unlock}
-          onSetPin={setupPin}
+          onUnlock={session.unlock}
+          onSetPin={session.setup}
         />
         <div className="notice-strip mt-24">
           <Info size={15} />
@@ -180,7 +124,7 @@ export function Passkeys({ presence, onNavigate }: PasskeysProps) {
     <>
       <PageHeader
         eyebrow="Resident credentials"
-        title="Passkeys"
+        title="通行密钥"
         description="按网站分组的 resident passkey 清单。凭证私钥始终留在设备里。"
         actions={
           <>
@@ -192,19 +136,28 @@ export function Passkeys({ presence, onNavigate }: PasskeysProps) {
               <LockKeyhole size={15} />
               锁定
             </Button>
-            <Button variant="primary" onClick={refresh} disabled={unlocking}>
-              <RefreshCw size={15} className={cx(unlocking && "ui-spin")} />
+            <Button variant="primary" onClick={session.refresh} disabled={session.loading}>
+              <RefreshCw size={15} className={cx(session.loading && "ui-spin")} />
               同步
             </Button>
           </>
         }
       />
 
-      {unlockError && (
+      {session.error && (
         <div className="mb-16">
-          <Banner tone="danger">{unlockError}</Banner>
+          <Banner tone="danger">{session.error}</Banner>
         </div>
       )}
+
+      <div className="notice-strip">
+        <LockKeyhole size={15} />
+        <span>
+          {session.autoLockMinutes > 0
+            ? `已解锁；${session.autoLockMinutes} 分钟无操作后自动锁定。`
+            : "已解锁；自动锁定已关闭。"}
+        </span>
+      </div>
 
       <div className="notice-strip">
         <Info size={15} />
@@ -233,16 +186,20 @@ export function Passkeys({ presence, onNavigate }: PasskeysProps) {
             ariaLabel="筛选"
           />
           <span className="passkeys-toolbar__meta">
-            {filtered.length} / {credentials.length}
+            {filtered.length} / {session.credentials.length}
           </span>
         </div>
 
         {filtered.length === 0 ? (
           <EmptyState
             icon={<KeyRound size={20} />}
-            title={credentials.length === 0 ? "还没有 resident passkey" : "没有匹配的 passkey"}
+            title={
+              session.credentials.length === 0
+                ? "还没有 resident passkey"
+                : "没有匹配的 passkey"
+            }
             description={
-              credentials.length === 0
+              session.credentials.length === 0
                 ? "在网站上创建 passkey 时选择“使用安全密钥”，并确保网站要求 discoverable credential。"
                 : "换一个关键词，或把筛选切回“全部”。"
             }

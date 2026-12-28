@@ -40,12 +40,6 @@ const device: DeviceInfo = {
   clientPin: true,
   pinMinLength: 4,
   pinRetries: 8,
-  residentCredentials: 12,
-  remainingCredentials: 88,
-  maxResidentCredentials: 100,
-  secureBoot: false,
-  flashEncryption: false,
-  isPicokey: true,
   lastSeen: iso(0),
 };
 
@@ -374,7 +368,4 @@ export const demo = {
     return demoJobSnapshot(job);
   },
 
-  async copyText(text: string): Promise<void> {
-    await navigator.clipboard.writeText(text);
-  },
 };

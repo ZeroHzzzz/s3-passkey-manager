@@ -91,15 +91,20 @@ export function backupFileName(): string {
   return `part0-${stamp}.bin`;
 }
 
+export function compareFirmwareVersions(left: string, right: string): number {
+  const a = left.split(".").map((part) => Number.parseInt(part, 10) || 0);
+  const b = right.split(".").map((part) => Number.parseInt(part, 10) || 0);
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const diff = (a[index] ?? 0) - (b[index] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
 export function firmwareVersionNumber(value: string | null | undefined): string | null {
   if (!value) return null;
   const normalized = value.trim().replace(/^v/i, "").split("-")[0];
   return normalized || null;
-}
-
-export function firmwareVersionText(raw: number): string {
-  if (!raw) return "unknown";
-  return `${(raw >> 8) & 0xff}.${raw & 0xff}`;
 }
 
 export function errorMessage(error: unknown): string {

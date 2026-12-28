@@ -2,7 +2,8 @@ import { Loader2, LockKeyhole } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { api } from "../lib/api";
-import { errorMessage, pinErrorMessage, pinRetriesText } from "../lib/format";
+import { cx } from "../lib/cx";
+import { errorMessage, pinErrorMessage } from "../lib/format";
 import type { DeviceInfo } from "../lib/types";
 import { Badge } from "./Badge";
 import { Banner } from "./Banner";
@@ -13,11 +14,12 @@ import { PinInput } from "./PinInput";
 
 interface PinManagerProps {
   device: DeviceInfo | null;
+  onChanged?: () => void;
 }
 
 type PinTone = "neutral" | "warning" | "success" | "danger";
 
-export function PinManager({ device }: PinManagerProps) {
+export function PinManager({ device, onChanged }: PinManagerProps) {
   const [open, setOpen] = useState(false);
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
@@ -75,6 +77,7 @@ export function PinManager({ device }: PinManagerProps) {
       setCurrentPin("");
       setNewPin("");
       setConfirmPin("");
+      onChanged?.();
     } catch (reason) {
       setError(pinErrorMessage(errorMessage(reason), minLength, changing ? "change" : "set"));
     } finally {
@@ -84,33 +87,48 @@ export function PinManager({ device }: PinManagerProps) {
 
   return (
     <>
-      <Card title="设备 PIN" description="通过 CTAP2 管理设备 PIN。">
-        <div className="setting-row">
-          <div className="setting-row__copy">
-            <div className="setting-row__title">PIN 状态</div>
-            <div className="setting-row__description">
-              {device ? "设备 PIN 用于解锁通行密钥清单。" : "未连接安全密钥。"}
+      <Card>
+        <div className="pin-panel">
+          <div className="pin-panel__main">
+            <div className={cx("pin-panel__icon", tone !== "neutral" && `is-${tone}`)}>
+              <LockKeyhole size={20} />
             </div>
-          </div>
-          <Badge tone={tone}>{state}</Badge>
-        </div>
-        <div className="setting-row">
-          <div className="setting-row__copy">
-            <div className="setting-row__title">尝试次数</div>
-            <div className="setting-row__description">
-              {!device
-                ? "—"
-                : device.clientPin
-                  ? pinRetriesText(device.pinRetries)
-                  : "设置 PIN 后开始计数。"}
+            <div className="pin-panel__copy">
+              <div className="pin-panel__title-row">
+                <h3>设备 PIN</h3>
+                <Badge tone={tone}>{state}</Badge>
+              </div>
+              <p>
+                {!device
+                  ? "连接安全密钥后可管理 PIN。"
+                  : locked
+                    ? "尝试次数已用尽。重置安全密钥后才能重新设置。"
+                    : device.clientPin
+                      ? "PIN 用于读取通行密钥清单。"
+                      : "设置 PIN 后才能读取通行密钥清单。"}
+              </p>
             </div>
+            <Button variant="primary" onClick={openDialog} disabled={!canEdit}>
+              <LockKeyhole size={14} />
+              {!device ? "管理 PIN" : locked ? "PIN 已锁定" : changing ? "更改 PIN" : "设置 PIN"}
+            </Button>
           </div>
-          <Button size="sm" onClick={openDialog} disabled={!canEdit}>
-            <LockKeyhole size={13} />
-            {changing ? "更改 PIN" : "设置 PIN"}
-          </Button>
+          {!locked &&
+            device?.clientPin &&
+            device.pinRetries !== null &&
+            device.pinRetries > 0 &&
+            device.pinRetries <= 3 && (
+              <Banner tone="warning">
+                PIN 仅剩 {device.pinRetries} 次尝试，用尽后需要重置安全密钥。
+              </Banner>
+            )}
+          {locked && (
+            <Banner tone="warning">
+              重置会清空设备上的所有通行密钥，且无法撤销。PIN 本身无法找回。
+            </Banner>
+          )}
+          {notice && <Banner tone="accent">{notice}</Banner>}
         </div>
-        {notice && <Banner tone="accent">{notice}</Banner>}
       </Card>
 
       <Modal

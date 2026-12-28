@@ -68,8 +68,10 @@ export function FirmwareUpdateDialog({
               {backup
                 ? askBackup
                   ? "刷写前备份，开始时会询问保存位置"
-                  : "刷写前自动备份（空片自动跳过）"
-                : "不备份（不推荐）"}
+                  : "刷写前自动备份"
+                : hasFirmware
+                  ? "不备份（不推荐）"
+                  : "空片，没有 part0 可备份"}
             </dd>
           </dl>
           {backup && (

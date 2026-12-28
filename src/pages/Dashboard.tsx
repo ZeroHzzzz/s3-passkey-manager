@@ -19,9 +19,17 @@ export function Dashboard({ presence, onNavigate }: DashboardProps) {
   const pinUnset = isFido && !device.clientPin;
   const pinLocked = isFido && device.pinRetries === 0;
   const flashVersion = useAsyncData(
-    () => (dfuPort ? api.flashVersion(dfuPort.device) : Promise.resolve(null)),
-    [dfuPort?.device],
+    () =>
+      kind === "dfu" && dfuPort
+        ? api.flashVersion(dfuPort.device)
+        : Promise.resolve(null),
+    [kind, dfuPort?.device],
   );
+  const flashLabel = flashVersion.loading
+    ? "读取中…"
+    : flashVersion.error
+      ? "读取失败"
+      : (flashVersion.data ?? "空");
 
   const status = isFido
     ? {
@@ -35,9 +43,7 @@ export function Dashboard({ presence, onNavigate }: DashboardProps) {
           dot: "is-dfu",
           label: "下载模式",
           title: "ESP32-S3 处于下载模式",
-          description: `端口 ${dfuPort?.device ?? "—"}，Flash 固件 ${
-            flashVersion.loading ? "读取中…" : (flashVersion.data ?? "空")
-          }。安装固件前会先备份 part0。`,
+          description: `端口 ${dfuPort?.device ?? "—"}，Flash 固件 ${flashLabel}。安装固件前会先备份 part0。`,
         }
       : kind === "serial"
         ? {

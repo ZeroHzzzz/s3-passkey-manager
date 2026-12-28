@@ -15,9 +15,10 @@ interface DeviceProps {
   presence: PresenceState;
   tab: DeviceTab | null;
   onNavigate: Navigate;
+  onPinChanged: () => void;
 }
 
-export function Device({ presence, tab, onNavigate }: DeviceProps) {
+export function Device({ presence, tab, onNavigate, onPinChanged }: DeviceProps) {
   const fallback: DeviceTab =
     presence.kind === "dfu" || presence.kind === "serial" ? "firmware" : "pin";
   const active =
@@ -37,7 +38,9 @@ export function Device({ presence, tab, onNavigate }: DeviceProps) {
         ariaLabel="设备功能"
       />
       <div className="mt-24">
-        {active === "pin" && <PinManager device={presence.device} />}
+        {active === "pin" && (
+          <PinManager device={presence.device} onChanged={onPinChanged} />
+        )}
         {active === "firmware" && (
           <Firmware
             embedded

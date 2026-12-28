@@ -16,9 +16,18 @@ interface SettingsProps {
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
   demo: boolean;
+  autoLockMinutes: number;
+  onAutoLockChange: (minutes: number) => void;
 }
 
-export function Settings({ device, themeMode, onThemeChange, demo }: SettingsProps) {
+export function Settings({
+  device,
+  themeMode,
+  onThemeChange,
+  demo,
+  autoLockMinutes,
+  onAutoLockChange,
+}: SettingsProps) {
   const dataDir = useAsyncData(() => api.dataDir(), []);
   const backupDir = useBackupDirectory();
   const [askBackupPath, setAskBackupPath] = useAskBackupPath();
@@ -101,6 +110,32 @@ export function Settings({ device, themeMode, onThemeChange, demo }: SettingsPro
           {backupDir.error && <Banner tone="danger">{backupDir.error}</Banner>}
           <p className="ui-hint">
             备份文件包含 resident credential，权限为 0600，应按密钥材料保管。
+          </p>
+        </Card>
+
+        <Card title="安全">
+          <div className="setting-row">
+            <div className="setting-row__copy">
+              <div className="setting-row__title">通行密钥自动锁定</div>
+              <div className="setting-row__description">
+                无操作超时后清除内存中的 PIN，需要重新解锁。
+              </div>
+            </div>
+            <select
+              className="ui-input"
+              value={autoLockMinutes}
+              onChange={(event) => onAutoLockChange(Number(event.target.value))}
+              aria-label="自动锁定时间"
+            >
+              <option value={1}>1 分钟</option>
+              <option value={5}>5 分钟</option>
+              <option value={15}>15 分钟</option>
+              <option value={30}>30 分钟</option>
+              <option value={0}>不自动锁定</option>
+            </select>
+          </div>
+          <p className="ui-hint">
+            PIN 只保存在应用内存中，锁定或退出后清除，不写入磁盘或日志。
           </p>
         </Card>
 

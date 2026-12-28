@@ -1,7 +1,6 @@
 import { KeyRound, Loader2, LockKeyhole, ShieldAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
-import { pinRetriesText } from "../lib/format";
 import { Banner } from "./Banner";
 import { Button } from "./Button";
 import { Card } from "./Card";
@@ -108,7 +107,9 @@ export function PinGate({
 
           {short && <p className="ui-hint">PIN 至少 {minLength} 位。</p>}
           {mismatch && <p className="ui-hint">两次输入的 PIN 不一致。</p>}
-          {!settingUp && <p className="ui-hint">{pinRetriesText(retries)}</p>}
+          {!settingUp && retries !== null && retries > 0 && retries <= 3 && (
+            <p className="ui-hint">仅剩 {retries} 次尝试，用尽后需要重置安全密钥。</p>
+          )}
 
           {(demo || error) && (
             <div className="pin-gate__notices">
@@ -127,7 +128,7 @@ export function PinGate({
           ) : (
             <div className="pin-gate__footer">
               <LockKeyhole size={13} />
-              PIN 仅保存在当前页面内存中，不会写入磁盘或日志。
+              PIN 仅保存在应用内存中，锁定或退出后清除，不会写入磁盘或日志。
             </div>
           )}
         </div>

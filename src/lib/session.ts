@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { api } from "./api";
+import { errorMessage, pinErrorMessage } from "./format";
+import type { PasskeyCredential, PresenceState } from "./types";
+
+const AUTO_LOCK_KEY = "s3pm.autoLockMinutes";
+const AUTO_LOCK_OPTIONS = [0, 1, 5, 15, 30];
+
+export function useAutoLockMinutes() {
+  const [minutes, setMinutes] = useState(() => {
+    const raw = Number(localStorage.getItem(AUTO_LOCK_KEY));
+    return AUTO_LOCK_OPTIONS.includes(raw) ? raw : 5;
+  });
+
+  useEffect(() => {
+    localStorage.setItem(AUTO_LOCK_KEY, String(minutes));
+  }, [minutes]);
+
+  return [minutes, setMinutes] as const;
+}
+
+export interface PasskeySession {
+  unlocked: boolean;
+  credentials: PasskeyCredential[];
+  loading: boolean;
+  error: string | null;
+  unlockError: string | null;
+  autoLockMinutes: number;
+  unlock: (pin: string) => Promise<void>;
+  setup: (pin: string) => Promise<void>;
+  refresh: () => Promise<void>;
+  lock: () => void;
+}
+
+export function usePasskeySession(
+  presence: PresenceState,
+  autoLockMinutes: number,
+): PasskeySession {
+  const [pin, setPin] = useState<string | null>(null);
+  const [credentials, setCredentials] = useState<PasskeyCredential[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
+  const lastActivity = useRef(Date.now());
+  const generation = useRef(0);
+  const minLength = presence.device?.pinMinLength ?? 4;
+
+  const lock = useCallback(() => {
+    generation.current += 1;
+    setPin(null);
+    setCredentials([]);
+    setError(null);
+    setUnlockError(null);
+  }, []);
+
+  const load = useCallback(async (value: string) => {
+    const current = generation.current;
+    const result = await api.listCredentials(value);
+    if (current !== generation.current) return;
+    setCredentials(result);
+    setPin(value);
+    setUnlockError(null);
+    lastActivity.current = Date.now();
+  }, []);
+
+  const fail = useCallback(
+    (reason: unknown, action: "set" | "unlock") => {
+      setUnlockError(pinErrorMessage(errorMessage(reason), minLength, action));
+      presence.refresh();
+    },
+    [minLength, presence.refresh],
+  );
+
+  const unlock = useCallback(
+    async (value: string) => {
+      setLoading(true);
+      setUnlockError(null);
+      setError(null);
+      try {
+        await load(value);
+      } catch (reason) {
+        fail(reason, "unlock");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [fail, load],
+  );
+
+  const setup = useCallback(
+    async (value: string) => {
+    setLoading(true);
+    setUnlockError(null);
+    setError(null);
+    const current = generation.current;
+    try {
+      await api.setPin(value);
+    } catch (reason) {
+      fail(reason, "set");
+      setLoading(false);
+      return;
+    }
+    if (current !== generation.current) {
+      presence.refresh();
+      setLoading(false);
+      return;
+    }
+    try {
+      await load(value);
+      presence.refresh();
+      } catch (reason) {
+        fail(reason, "unlock");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [fail, load, presence.refresh],
+  );
+
+  const refresh = useCallback(async () => {
+    if (!pin) return;
+    setLoading(true);
+    setError(null);
+    const current = generation.current;
+    try {
+      const result = await api.listCredentials(pin);
+      if (current !== generation.current) return;
+      setCredentials(result);
+      lastActivity.current = Date.now();
+    } catch (reason) {
+      const message = errorMessage(reason);
+      if (/PIN_(INVALID|AUTH_INVALID|BLOCKED|AUTH_BLOCKED)/.test(message)) {
+        lock();
+        setUnlockError(pinErrorMessage(message, minLength, "unlock"));
+      } else {
+        setError(pinErrorMessage(message, minLength, "unlock"));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [pin, minLength, lock]);
+
+  useEffect(() => {
+    if (presence.kind !== "fido" && pin) lock();
+  }, [presence.kind, pin, lock]);
+
+  useEffect(() => {
+    if (!pin) return;
+    const touch = () => {
+      lastActivity.current = Date.now();
+    };
+    const events = ["pointerdown", "keydown", "wheel"] as const;
+    events.forEach((event) => window.addEventListener(event, touch, { passive: true }));
+    return () => events.forEach((event) => window.removeEventListener(event, touch));
+  }, [pin]);
+
+  useEffect(() => {
+    if (!pin || autoLockMinutes <= 0) return;
+    const timer = window.setInterval(() => {
+      if (Date.now() - lastActivity.current >= autoLockMinutes * 60_000) lock();
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [pin, autoLockMinutes, lock]);
+
+  return {
+    unlocked: pin !== null,
+    credentials,
+    loading,
+    error,
+    unlockError,
+    autoLockMinutes,
+    unlock,
+    setup,
+    refresh,
+    lock,
+  };
+}

@@ -1,3 +1,4 @@
+import { Banner } from "./Banner";
 import { Button } from "./Button";
 
 interface BackupLocationProps {
@@ -17,7 +18,7 @@ export function BackupLocation({ path, onChange, disabled, error }: BackupLocati
           更改
         </Button>
       </div>
-      {error && <span className="ui-hint">{error}</span>}
+      {error && <Banner tone="danger">{error}</Banner>}
     </div>
   );
 }

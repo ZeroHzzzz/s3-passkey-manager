@@ -219,7 +219,6 @@ export function useBackupDirectory() {
     error,
     choose,
     reset,
-    reload: directory.reload,
   };
 }
 

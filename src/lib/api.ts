@@ -152,7 +152,4 @@ export const api = {
     await openUrl(url);
   },
 
-  async copyText(text: string): Promise<void> {
-    await navigator.clipboard.writeText(text);
-  },
 };

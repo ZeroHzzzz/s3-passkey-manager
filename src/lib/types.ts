@@ -18,12 +18,6 @@ export interface DeviceInfo {
   clientPin: boolean;
   pinMinLength: number | null;
   pinRetries: number | null;
-  residentCredentials: number | null;
-  remainingCredentials: number | null;
-  maxResidentCredentials: number | null;
-  secureBoot: boolean | null;
-  flashEncryption: boolean | null;
-  isPicokey: boolean;
   lastSeen: string | null;
 }
 
