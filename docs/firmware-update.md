@@ -43,8 +43,13 @@ The official ESP32-S3 asset is a merged image written at `0x0`:
 0x20000  application
 ```
 
-`part0` starts at `0x200000`. The official 8.0 image is 751,344 bytes, so it ends
-well before `part0`; flashing it does not touch resident credentials.
+`part0` starts at `0x200000`. The official images are under 1 MB (8.0:
+751,344 bytes; 8.4: 821,312 bytes), so they end well before `part0`;
+flashing them does not touch resident credentials.
+
+Asset names changed between releases: 8.0 used
+`pico_fido_esp32-s3_8.0.bin`, while 8.4 uses
+`pico_fido_esp32s3-8.4.bin`. The resolver accepts both spellings.
 
 The updater still validates this on every image:
 
