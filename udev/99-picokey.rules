@@ -1,0 +1,5 @@
+# pico-fido default USB HID identity
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="feff", ATTRS{idProduct}=="fcfd", TAG+="uaccess"
+
+# ESP32-S3 USB Serial/JTAG (ROM download mode)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", TAG+="uaccess"
