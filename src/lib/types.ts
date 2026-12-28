@@ -79,6 +79,19 @@ export interface FirmwareImageInfo {
   releaseTag: string | null;
 }
 
+export type DevicePresence = "fido" | "dfu" | "serial" | "none" | "error";
+
+export interface PresenceState {
+  kind: DevicePresence;
+  device: DeviceInfo | null;
+  ports: SerialPortInfo[];
+  dfuPort: SerialPortInfo | null;
+  serialPort: SerialPortInfo | null;
+  error: string | null;
+  loading: boolean;
+  refresh: () => void;
+}
+
 export interface SecurityReport {
   secureBoot: boolean;
   flashEncryption: boolean;

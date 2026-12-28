@@ -7,13 +7,13 @@ import {
 } from "lucide-react";
 
 import { cx } from "../lib/cx";
-import type { DeviceInfo, PageId, ThemeMode } from "../lib/types";
+import type { PageId, PresenceState, ThemeMode } from "../lib/types";
 import { ThemeCycleButton } from "./ThemeSwitch";
 
 interface SidebarProps {
   page: PageId;
   onNavigate: (page: PageId) => void;
-  device: DeviceInfo | null;
+  presence: PresenceState;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
 }
@@ -29,10 +29,32 @@ const navItems: Array<{ id: PageId; label: string; icon: typeof KeyRound }> = [
 export function Sidebar({
   page,
   onNavigate,
-  device,
+  presence,
   themeMode,
   onThemeChange,
 }: SidebarProps) {
+  const { device, kind } = presence;
+  const statusLabel =
+    kind === "fido"
+      ? "已连接"
+      : kind === "dfu"
+        ? "下载模式"
+        : kind === "serial"
+          ? "USB 串口"
+          : kind === "error"
+            ? "访问失败"
+            : "未连接";
+  const dotClass =
+    kind === "fido"
+      ? "is-online"
+      : kind === "dfu"
+        ? "is-dfu"
+        : kind === "error"
+          ? "is-error"
+          : kind === "serial"
+            ? "is-warning"
+            : undefined;
+
   return (
     <aside className="sidebar">
       <div className="brand">
@@ -76,14 +98,29 @@ export function Sidebar({
         aria-label="查看设备状态"
       >
         <div className="device-chip-top">
-          <span className={cx("status-dot", device && "is-online")} />
-          {device ? "已连接" : "未连接"}
+          <span className={cx("status-dot", dotClass)} />
+          {statusLabel}
         </div>
         <div className="device-chip-meta">
-          {device ? (
+          {kind === "fido" && device ? (
             <>
               <div>{device.product ?? "pico-fido"}</div>
               <div>固件 {device.firmwareVersion}</div>
+            </>
+          ) : kind === "dfu" ? (
+            <>
+              <div>ESP32-S3</div>
+              <div>未运行 pico-fido</div>
+            </>
+          ) : kind === "serial" ? (
+            <>
+              <div>不是 FIDO 设备</div>
+              <div>可尝试进入 DFU</div>
+            </>
+          ) : kind === "error" ? (
+            <>
+              <div>无法打开设备</div>
+              <div>检查权限或占用</div>
             </>
           ) : (
             <>

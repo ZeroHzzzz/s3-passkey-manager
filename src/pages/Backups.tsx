@@ -19,7 +19,7 @@ import { EmptyState } from "../components/EmptyState";
 import { Modal } from "../components/Modal";
 import { PageHeader } from "../components/PageHeader";
 import { api } from "../lib/api";
-import { useAsyncData, usePorts } from "../lib/hooks";
+import { useAsyncData } from "../lib/hooks";
 import {
   errorMessage,
   formatBytes,
@@ -27,15 +27,15 @@ import {
   formatOffset,
   shortHex,
 } from "../lib/format";
-import type { BackupInfo, DeviceInfo } from "../lib/types";
+import type { BackupInfo, DeviceInfo, SerialPortInfo } from "../lib/types";
 
 interface BackupsProps {
   device: DeviceInfo | null;
+  ports: SerialPortInfo[];
 }
 
-export function Backups({ device }: BackupsProps) {
+export function Backups({ device, ports }: BackupsProps) {
   const backups = useAsyncData(() => api.listBackups(), []);
-  const ports = usePorts();
   const [selectedPort, setSelectedPort] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

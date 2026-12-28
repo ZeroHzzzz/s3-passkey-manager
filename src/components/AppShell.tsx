@@ -1,13 +1,13 @@
 import { FlaskConical } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { DeviceInfo, PageId, ThemeMode } from "../lib/types";
+import type { PageId, PresenceState, ThemeMode } from "../lib/types";
 import { Sidebar } from "./Sidebar";
 
 interface AppShellProps {
   page: PageId;
   onNavigate: (page: PageId) => void;
-  device: DeviceInfo | null;
+  presence: PresenceState;
   themeMode: ThemeMode;
   onThemeChange: (mode: ThemeMode) => void;
   demo: boolean;
@@ -17,7 +17,7 @@ interface AppShellProps {
 export function AppShell({
   page,
   onNavigate,
-  device,
+  presence,
   themeMode,
   onThemeChange,
   demo,
@@ -28,7 +28,7 @@ export function AppShell({
       <Sidebar
         page={page}
         onNavigate={onNavigate}
-        device={device}
+        presence={presence}
         themeMode={themeMode}
         onThemeChange={onThemeChange}
       />

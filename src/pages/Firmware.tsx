@@ -22,18 +22,20 @@ import { LogPanel } from "../components/LogPanel";
 import { Modal } from "../components/Modal";
 import { PageHeader } from "../components/PageHeader";
 import { api } from "../lib/api";
-import { useAsyncData, useJob, usePorts } from "../lib/hooks";
+import { useAsyncData, useJob } from "../lib/hooks";
 import { errorMessage, formatBytes, formatDate, formatOffset, shortHex } from "../lib/format";
 import type {
   DeviceInfo,
   FirmwareImageInfo,
   JobInfo,
   SecurityReport,
+  SerialPortInfo,
 } from "../lib/types";
 import { cx } from "../lib/cx";
 
 interface FirmwareProps {
   device: DeviceInfo | null;
+  ports: SerialPortInfo[];
   onDeviceRefresh: () => void;
 }
 
@@ -51,9 +53,8 @@ function jobProgress(job: JobInfo | null): number {
   return job?.progress ?? 0;
 }
 
-export function Firmware({ device, onDeviceRefresh }: FirmwareProps) {
+export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
   const releaseState = useAsyncData(() => api.latestRelease(), []);
-  const ports = usePorts();
   const [image, setImage] = useState<FirmwareImageInfo | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);

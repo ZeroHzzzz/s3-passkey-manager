@@ -167,6 +167,17 @@
   box-shadow: 0 0 0 3px var(--success-soft);
 }
 
+.status-dot.is-dfu,
+.status-dot.is-warning {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-soft);
+}
+
+.status-dot.is-error {
+  background: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-soft);
+}
+
 .sidebar-footer {
   display: flex;
   align-items: center;

@@ -5,39 +5,33 @@ import { Backups } from "./pages/Backups";
 import { Settings } from "./pages/Settings";
 import { AppShell } from "./components/AppShell";
 import { api } from "./lib/api";
-import { useDevice, useHashRoute, useTheme } from "./lib/hooks";
+import { useHashRoute, usePresence, useTheme } from "./lib/hooks";
 
 function App() {
   const { mode, setMode } = useTheme();
   const { page, navigate } = useHashRoute();
-  const deviceState = useDevice(page !== "passkeys");
+  const presence = usePresence(page !== "passkeys");
 
   return (
     <AppShell
       page={page}
       onNavigate={navigate}
-      device={deviceState.device}
+      presence={presence}
       themeMode={mode}
       onThemeChange={setMode}
       demo={api.isDemo}
     >
       {page === "dashboard" && (
-        <Dashboard
-          device={deviceState.device}
-          loading={deviceState.loading}
-          error={deviceState.error}
-          onRefresh={deviceState.refresh}
-          onNavigate={navigate}
-        />
+        <Dashboard presence={presence} onNavigate={navigate} />
       )}
-      {page === "passkeys" && <Passkeys device={deviceState.device} />}
+      {page === "passkeys" && <Passkeys presence={presence} onNavigate={navigate} />}
       {page === "firmware" && (
-        <Firmware device={deviceState.device} onDeviceRefresh={deviceState.refresh} />
+        <Firmware device={presence.device} ports={presence.ports} onDeviceRefresh={presence.refresh} />
       )}
-      {page === "backups" && <Backups device={deviceState.device} />}
+      {page === "backups" && <Backups device={presence.device} ports={presence.ports} />}
       {page === "settings" && (
         <Settings
-          device={deviceState.device}
+          device={presence.device}
           themeMode={mode}
           onThemeChange={setMode}
           demo={api.isDemo}

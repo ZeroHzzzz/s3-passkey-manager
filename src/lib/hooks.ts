@@ -4,8 +4,10 @@ import { api } from "./api";
 import { errorMessage } from "./format";
 import type {
   DeviceInfo,
+  DevicePresence,
   JobInfo,
   PageId,
+  PresenceState,
   SerialPortInfo,
   ThemeMode,
 } from "./types";
@@ -95,29 +97,32 @@ export function useAsyncData<T>(loader: () => Promise<T>, deps: unknown[]) {
   return { data, loading, error, reload };
 }
 
-export function useDevice(poll = true) {
+export function usePresence(poll = true): PresenceState {
   const [device, setDevice] = useState<DeviceInfo | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [ports, setPorts] = useState<SerialPortInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const tick = useCallback(async () => {
-    try {
-      setDevice(await api.deviceInfo());
+    const [deviceResult, portsResult] = await Promise.allSettled([
+      api.deviceInfo(),
+      api.listPorts(),
+    ]);
+    if (deviceResult.status === "fulfilled") {
+      setDevice(deviceResult.value);
       setError(null);
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setLoading(false);
+    } else {
+      setDevice(null);
+      setError(errorMessage(deviceResult.reason));
     }
+    if (portsResult.status === "fulfilled") setPorts(portsResult.value);
+    setLoading(false);
   }, []);
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    try {
-      await tick();
-    } finally {
-      setLoading(false);
-    }
+    await tick();
+    setLoading(false);
   }, [tick]);
 
   useEffect(() => {
@@ -126,35 +131,36 @@ export function useDevice(poll = true) {
 
   useEffect(() => {
     if (!poll) return;
-    const timer = window.setInterval(tick, 4000);
+    const timer = window.setInterval(tick, 3000);
     return () => window.clearInterval(timer);
   }, [poll, tick]);
 
-  return { device, loading, error, refresh };
-}
+  const dfuPort = ports.find((port) => port.isDfu) ?? null;
+  const serialPort =
+    ports.find((port) => {
+      const description = port.description?.toLowerCase() ?? "";
+      return port.vid === 0x303a || description.includes("esp32") || description.includes("jtag");
+    }) ?? null;
+  const kind: DevicePresence = error
+    ? "error"
+    : device
+      ? "fido"
+      : dfuPort
+        ? "dfu"
+        : serialPort
+          ? "serial"
+          : "none";
 
-export function usePorts(intervalMs = 2500) {
-  const [ports, setPorts] = useState<SerialPortInfo[]>([]);
-
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      try {
-        const next = await api.listPorts();
-        if (active) setPorts(next);
-      } catch {
-        // Port polling is best-effort; the action itself reports real errors.
-      }
-    };
-    void load();
-    const timer = window.setInterval(load, intervalMs);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [intervalMs]);
-
-  return ports;
+  return {
+    kind,
+    device,
+    ports,
+    dfuPort,
+    serialPort,
+    error,
+    loading,
+    refresh,
+  };
 }
 
 export function useJob(id: string | null) {

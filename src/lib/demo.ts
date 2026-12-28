@@ -9,6 +9,11 @@ import type {
   SerialPortInfo,
 } from "./types";
 
+const scenario =
+  typeof window !== "undefined"
+    ? new URLSearchParams(window.location.search).get("demo")
+    : null;
+
 const now = new Date();
 const iso = (daysAgo = 0) =>
   new Date(now.getTime() - daysAgo * 86_400_000).toISOString();
@@ -265,6 +270,7 @@ function demoJobSnapshot(job: JobInfo & { startedAt: number; phase: string }): J
 export const demo = {
   async deviceInfo(): Promise<DeviceInfo | null> {
     await sleep(240);
+    if (scenario === "dfu" || scenario === "serial" || scenario === "none") return null;
     return device;
   },
 
@@ -293,6 +299,18 @@ export const demo = {
 
   async listPorts(): Promise<SerialPortInfo[]> {
     await sleep(180);
+    if (scenario === "none") return [];
+    if (scenario === "serial") {
+      return [
+        {
+          device: "/dev/ttyACM0",
+          vid: 0x303a,
+          pid: 0x4001,
+          description: "ESP32-S3 USB CDC",
+          isDfu: false,
+        },
+      ];
+    }
     return [demoPort];
   },
 
