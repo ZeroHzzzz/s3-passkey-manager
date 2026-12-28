@@ -2,21 +2,26 @@
 
 A native, cross-platform desktop manager for [pico-fido](https://github.com/polhenarejos/pico-fido) running on an ESP32-S3 SuperMini (ESP32-S3FH4R2, 4 MB flash).
 
-> **Status: pre-alpha.** The repository currently contains the project conventions, architecture notes, and the implementation plan. The Tauri application is being scaffolded.
+![S3 Passkey Manager](docs/screenshot.webp)
+
+> **Status: alpha.** The Tauri application, Rust core, and UI are implemented. Firmware and
+> CTAP paths compile and the image logic is unit-tested, but no physical-board verification
+> has been recorded in this repository yet.
 
 ## What it does
 
 - **Firmware bootstrap and update** for pico-fido on ESP32-S3:
   - resolve the latest official pico-fido release, or pick a local `.bin`
-  - inspect the ESP32-S3 image and its partition table
+  - inspect the ESP32-S3 image header and partition table
   - refuse images that would overwrite the credential partition (`part0`)
   - back up `part0` before flashing
   - guide the device into ROM DFU mode
   - flash the merged image at `0x0` with `espflash`
   - verify that the device re-enumerates as a CTAP2 HID device
-- **Device dashboard**: firmware version, CTAP versions, AAGUID, PIN retries, resident credential count and capacity.
-- **Resident passkey inventory**: enumerate discoverable credentials through CTAP2 `authenticatorCredentialManagement`, grouped by relying party, with optional local labels and notes.
-- **Backups**: list, verify, and restore the `part0` credential partition.
+  - read and display Secure Boot / Flash Encryption state from eFuse in DFU mode
+- **Device dashboard**: firmware version, CTAP versions, AAGUID, PIN retries, and resident credential capacity.
+- **Resident passkey inventory (read-only)**: enumerate discoverable credentials through CTAP2 `authenticatorCredentialManagement`, grouped by relying party.
+- **Backups**: create, list, verify, and restore the `part0` credential partition.
 
 ## What it deliberately does not do
 
@@ -25,6 +30,7 @@ A native, cross-platform desktop manager for [pico-fido](https://github.com/polh
 - Show non-resident (non-discoverable) credentials: FIDO2 does not store an enumerable list of them on the authenticator.
 - Sync anything to the cloud.
 - Erase the whole flash by default.
+- Provision Secure Boot, Flash Encryption, or eFuse keys.
 
 ## Safety model
 
@@ -35,7 +41,7 @@ Firmware updates are the risky part, so the defaults are conservative:
 3. Show the SHA-256 before writing.
 4. Back up `part0` before flashing and keep the backup locally with `0600` permissions.
 5. Never run `erase_flash` unless the user explicitly asks for a destructive reinstall.
-6. Detect Secure Boot / Flash Encryption state and warn before writing an incompatible image.
+6. Read Secure Boot / Flash Encryption state in DFU; refuse an unsigned image on a hardened target.
 7. Never persist the device PIN. It is kept in memory for the current operation only.
 
 ## Stack
@@ -43,11 +49,10 @@ Firmware updates are the risky part, so the defaults are conservative:
 | Layer | Choice |
 |---|---|
 | Desktop shell | Tauri 2 |
-| UI | React + TypeScript + Vite |
+| UI | React 19 + TypeScript + Vite |
 | Core / USB / flashing | Rust |
 | CTAP2 | `ctap-hid-fido2` |
 | ESP32-S3 DFU | `espflash` |
-| Local metadata | SQLite (`rusqlite`) |
 | Releases | GitHub REST API via `reqwest` |
 
 The host application is MIT-licensed. pico-fido itself is AGPL-3.0; it is downloaded as a separate artifact and is not linked into this application.
@@ -56,11 +61,11 @@ The host application is MIT-licensed. pico-fido itself is AGPL-3.0; it is downlo
 
 ```text
 .
-├── crates/passkey-core/     # testable CTAP, image, release, and flashing logic
-├── src-tauri/               # Tauri commands, state, and desktop binary
+├── crates/passkey-core/     # CTAP, image, release, flashing, and backup logic
+├── src-tauri/               # Tauri commands, jobs, and desktop binary
 ├── src/                     # React UI
-├── docs/                    # architecture, firmware update, passkey inventory, ADRs
-└── .github/                 # contribution and issue templates
+├── docs/                    # architecture, firmware update, passkey inventory, ADR
+└── udev/                    # Linux device permissions
 ```
 
 ## Development
@@ -69,12 +74,35 @@ Prerequisites: [mise](https://mise.jdx.dev/), plus the platform WebView dependen
 
 ```bash
 mise install       # Rust stable and Node 24
-mise run setup     # install frontend and Rust dependencies
+mise run setup     # install frontend dependencies and fetch Rust crates
 mise run check     # fmt, clippy, tests, frontend build
 mise run dev       # run the desktop app in development mode
 ```
 
-On Linux, Tauri 2 needs the usual `webkit2gtk-4.1`, `gtk3`, `libsoup3`, and `librsvg` packages. See the Tauri documentation for your distribution.
+The UI can also run in a browser against demo data:
+
+```bash
+npm run dev        # http://127.0.0.1:1420
+```
+
+On Linux, Tauri 2 needs `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `librsvg`, `libudev`, and the
+usual build tools. Install the device rules once:
+
+```bash
+sudo cp udev/99-picokey.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+```
+
+## Current verification
+
+| Area | State |
+|---|---|
+| Image header / partition overlap checks | Unit tested (`cargo test -p passkey-core`) |
+| Release metadata and asset selection | Unit tested |
+| Tauri desktop shell and UI | Frontend build + browser demo verified |
+| Real CTAP2 device enumeration | Not hardware-verified in this repository |
+| Real DFU backup / flash / restore | Not hardware-verified in this repository |
 
 ## Contributing
 

@@ -32,7 +32,7 @@ Key Rust crates:
 |---|---|
 | CTAP2 / HID / PIN / credential management | `ctap-hid-fido2` |
 | ESP32-S3 DFU / flash read-write / security info | `espflash` |
-| Local metadata | `rusqlite` |
+| Local metadata (planned) | `rusqlite` |
 | GitHub releases | `reqwest` |
 | Serialization | `serde` |
 | Errors | `thiserror` |

@@ -49,19 +49,19 @@ user when to touch the key.
 - creation time or last-used time (CTAP does not store them)
 - a verified website icon (icons require network requests and are opt-in)
 
-## Local metadata cache
+## Local metadata cache (planned)
 
 CTAP metadata is often sparse: a relying party may omit its display name, and a
-user may register the same site with several accounts. The desktop app keeps a
-local SQLite database keyed by credential ID:
+user may register the same site with several accounts. The planned desktop
+metadata store is keyed by credential ID:
 
 - label and note
 - tags and favorite flag
 - first seen and last seen
 - cached relying-party display name
 
-The device remains the source of truth. The cache never contains secrets. On
-every inventory sync, rows missing from the device are marked `absent`, not
+The device remains the source of truth. The cache will never contain secrets. On
+every inventory sync, rows missing from the device should be marked `absent`, not
 silently deleted, so the user can see that a credential was removed outside the
 app.
 

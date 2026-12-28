@@ -16,7 +16,6 @@ flowchart LR
   CORE --> CTAP["ctap-hid-fido2"]
   CORE --> FLASH["espflash"]
   CORE --> REL["reqwest + GitHub API"]
-  CORE --> DB[("SQLite metadata")]
   CTAP --> HID["pico-fido USB HID"]
   FLASH --> DFU["ESP32-S3 ROM DFU"]
 ```
@@ -50,7 +49,7 @@ A plain Rust library with no Tauri dependency:
 | `release` | GitHub release lookup and asset download |
 | `flash` | DFU port discovery, `part0` read/write, image flashing |
 | `service` | update/backup orchestration and safety policy |
-| `store` | local SQLite metadata for labels, notes, and history |
+| `store` | local metadata for labels and notes (planned) |
 
 Keeping this layer independent makes it possible to unit-test the dangerous
 parts (partition overlap, flash refusal, backup verification) without hardware.
@@ -76,15 +75,14 @@ parts (partition overlap, flash refusal, backup verification) without hardware.
 3. UI prompts for the PIN when the user opens the passkey page.
 4. `ctap` obtains a PIN/UV auth token with the `cm` permission.
 5. `ctap` enumerates relying parties and discoverable credentials.
-6. `store` merges the result into the local metadata cache.
-7. UI displays the list, grouped by relying party.
+6. UI displays the list, grouped by relying party. A local metadata cache is planned.
 
 ## Security boundaries
 
 - The device is the only holder of private keys.
 - The host stores metadata and backups, never PINs or plaintext private keys.
-- The local database contains labels, notes, first/last seen timestamps, and
-  firmware/backup history.
+- A future local metadata store will contain labels, notes, and first/last seen
+  timestamps; it will never contain secrets.
 - Backups are sensitive even when the credential partition is encrypted; they
   are stored with `0600` permissions and are never uploaded.
 
@@ -97,7 +95,7 @@ crates/passkey-core/
   src/release.rs
   src/flash.rs
   src/service.rs
-  src/store.rs
+  src/store.rs        # planned
 src-tauri/
   src/main.rs
   src/lib.rs

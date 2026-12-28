@@ -28,7 +28,7 @@ In scope:
 - PIN lifetime and memory handling
 - firmware download and image validation
 - `part0` backup and restore logic
-- local SQLite metadata and file permissions
+- local metadata and backup file permissions
 - the local Tauri command surface
 
 Out of scope:
