@@ -146,17 +146,22 @@ impl ReleaseClient {
     }
 }
 
+fn is_esp32s3_asset(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".bin")
+        && lower.contains("pico_fido")
+        && (lower.contains("esp32s3") || lower.contains("esp32-s3"))
+}
+
 fn pick_esp32s3_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
-    assets
-        .iter()
-        .find(|asset| asset.name.starts_with("pico_fido_esp32-s3_") && asset.name.ends_with(".bin"))
+    assets.iter().find(|asset| is_esp32s3_asset(&asset.name))
 }
 
 pub fn release_tag_from_name(name: &str) -> String {
     Path::new(name)
         .file_stem()
         .and_then(|stem| stem.to_str())
-        .and_then(|stem| stem.rsplit('_').next())
+        .and_then(|stem| stem.rsplit(['-', '_']).next())
         .unwrap_or("unknown")
         .to_string()
 }
@@ -166,25 +171,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn extracts_the_version_from_the_asset_name() {
+    fn extracts_the_version_from_both_asset_naming_schemes() {
         assert_eq!(release_tag_from_name("pico_fido_esp32-s3_8.0.bin"), "8.0");
+        assert_eq!(release_tag_from_name("pico_fido_esp32s3-8.4.bin"), "8.4");
+    }
+
+    #[tokio::test]
+    #[ignore = "requires network access to api.github.com"]
+    async fn resolves_the_live_esp32s3_release() {
+        let client = ReleaseClient::new().expect("client");
+        let release = client.latest().await.expect("latest release");
+        assert!(
+            is_esp32s3_asset(&release.asset.name),
+            "live asset name: {}",
+            release.asset.name
+        );
     }
 
     #[test]
     fn picks_only_the_esp32s3_asset() {
         let assets = vec![
             GitHubAsset {
-                name: "pico_fido_esp32-s2_8.0.bin".into(),
-                browser_download_url: "a".into(),
+                name: "pico_fido_esp32s2-8.4.bin".into(),
+                browser_download_url: "s2".into(),
                 size: 1,
             },
             GitHubAsset {
-                name: "pico_fido_esp32-s3_8.0.bin".into(),
-                browser_download_url: "b".into(),
+                name: "pico_fido_esp32s3-8.4.bin".into(),
+                browser_download_url: "s3".into(),
                 size: 2,
+            },
+            GitHubAsset {
+                name: "pico_fido_esp32-s3_8.0.bin".into(),
+                browser_download_url: "old".into(),
+                size: 3,
             },
         ];
         let picked = pick_esp32s3_asset(&assets).expect("asset");
-        assert_eq!(picked.browser_download_url, "b");
+        assert_eq!(picked.browser_download_url, "s3");
     }
 }
