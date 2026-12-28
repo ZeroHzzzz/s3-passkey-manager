@@ -189,34 +189,34 @@ export function useAskBackupPath() {
 
 export function useBackupDirectory() {
   const directory = useAsyncData(() => api.backupDir(), []);
-  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const choose = useCallback(async () => {
-    setError(null);
+    setActionError(null);
     try {
       const selected = await api.pickDirectory();
       if (!selected) return;
       await api.setBackupDir(selected);
       directory.reload();
     } catch (reason) {
-      setError(errorMessage(reason));
+      setActionError(errorMessage(reason));
     }
   }, [directory.reload]);
 
   const reset = useCallback(async () => {
-    setError(null);
+    setActionError(null);
     try {
       await api.setBackupDir(null);
       directory.reload();
     } catch (reason) {
-      setError(errorMessage(reason));
+      setActionError(errorMessage(reason));
     }
   }, [directory.reload]);
 
   return {
     path: directory.data,
     loading: directory.loading,
-    error,
+    error: actionError ?? directory.error,
     choose,
     reset,
   };
@@ -241,11 +241,9 @@ export function useJob(id: string | null) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!id) {
-      setJob(null);
-      setError(null);
-      return;
-    }
+    setJob(null);
+    setError(null);
+    if (!id) return;
     let cancelled = false;
     let timer: number | undefined;
 
@@ -270,5 +268,5 @@ export function useJob(id: string | null) {
     };
   }, [id]);
 
-  return { job, error, reset: () => setJob(null) };
+  return { job, error };
 }

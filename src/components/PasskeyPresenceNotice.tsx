@@ -31,7 +31,7 @@ export function PasskeyPresenceNotice({
       : presence.kind === "serial"
         ? {
             icon: <Usb size={20} />,
-            title: "设备不是 FIDO key",
+            title: "设备不是安全密钥",
             description:
               "检测到 ESP32-S3 串口，但还没有运行 pico-fido。按住 BOOT 插 USB 进入下载模式，再安装固件。",
             action: (
@@ -55,16 +55,15 @@ export function PasskeyPresenceNotice({
             }
           : {
               icon: <Usb size={20} />,
-              title: "先连接你的安全密钥",
+              title: "连接安全密钥",
               description:
-                "Passkey 清单需要直接访问 USB HID 设备。插上 ESP32-S3 SuperMini 后会自动检测。",
+                "通行密钥清单需要直接访问 USB HID 设备。插上 ESP32-S3 SuperMini 后会自动检测。",
               action: null,
             };
 
   return (
     <>
       <PageHeader
-        eyebrow="Resident credentials"
         title="通行密钥"
         description="从设备读取 resident / discoverable credentials。"
       />

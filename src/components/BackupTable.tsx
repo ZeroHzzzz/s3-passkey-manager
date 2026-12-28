@@ -26,7 +26,7 @@ export function BackupTable({ backups, onRestore }: BackupTableProps) {
         </thead>
         <tbody>
           {backups.map((backup) => (
-            <tr key={backup.id}>
+            <tr key={backup.path}>
               <td>
                 <div className="backup-name">
                   <div className="backup-icon">

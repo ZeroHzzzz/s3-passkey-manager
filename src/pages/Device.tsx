@@ -27,7 +27,6 @@ export function Device({ presence, tab, onNavigate, onPinChanged }: DeviceProps)
   return (
     <>
       <PageHeader
-        eyebrow="Device"
         title="设备"
         description="PIN 管理、固件更新与 part0 备份。"
       />
@@ -43,14 +42,13 @@ export function Device({ presence, tab, onNavigate, onPinChanged }: DeviceProps)
         )}
         {active === "firmware" && (
           <Firmware
-            embedded
             device={presence.device}
             ports={presence.ports}
             onDeviceRefresh={presence.refresh}
           />
         )}
         {active === "backups" && (
-          <Backups embedded device={presence.device} ports={presence.ports} />
+          <Backups device={presence.device} ports={presence.ports} />
         )}
       </div>
     </>

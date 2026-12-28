@@ -188,41 +188,6 @@
   color: var(--info);
 }
 
-.ui-stat {
-  padding: 16px 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.ui-stat__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 11px;
-  font-weight: 550;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.ui-stat__value {
-  margin-top: 12px;
-  font-size: 28px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-  letter-spacing: -0.04em;
-}
-
-.ui-stat__note {
-  margin-top: 5px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
 .ui-field {
   display: flex;
   flex-direction: column;
@@ -754,18 +719,3 @@
   accent-color: var(--accent);
 }
 
-.stat-tone-accent {
-  color: var(--accent);
-}
-
-.stat-tone-success {
-  color: var(--success);
-}
-
-.stat-tone-warning {
-  color: var(--warning);
-}
-
-.stat-tone-danger {
-  color: var(--danger);
-}

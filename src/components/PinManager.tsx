@@ -90,7 +90,7 @@ export function PinManager({ device, onChanged }: PinManagerProps) {
       <Card>
         <div className="pin-panel">
           <div className="pin-panel__main">
-            <div className={cx("pin-panel__icon", tone !== "neutral" && `is-${tone}`)}>
+            <div className={cx("pin-panel__icon", `is-${tone}`)}>
               <LockKeyhole size={20} />
             </div>
             <div className="pin-panel__copy">

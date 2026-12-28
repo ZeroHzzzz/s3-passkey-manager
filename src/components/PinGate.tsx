@@ -79,8 +79,8 @@ export function PinGate({
           <h2 className="pin-gate__title">{settingUp ? "设置 PIN" : "输入 PIN"}</h2>
           <p className="pin-gate__description">
             {settingUp
-              ? "设备尚未设置 PIN。设置后才能读取 resident passkey。"
-              : "读取 resident passkey 需要设备 PIN。"}
+              ? "设备尚未设置 PIN。设置后才能读取通行密钥。"
+              : "读取通行密钥需要设备 PIN。"}
           </p>
 
           <form className="pin-gate__form" onSubmit={submit}>

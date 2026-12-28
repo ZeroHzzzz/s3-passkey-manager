@@ -16,180 +16,6 @@
   font-weight: 600;
 }
 
-/* Dashboard */
-
-.dashboard-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(220px, 0.55fr);
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-}
-
-.dashboard-hero__body {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: 28px 30px;
-}
-
-.hero-kicker {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.hero-title {
-  max-width: 460px;
-  font-size: 26px;
-  font-weight: 650;
-  line-height: 1.2;
-  letter-spacing: -0.035em;
-}
-
-.hero-title em {
-  color: var(--accent);
-  font-style: normal;
-}
-
-.hero-subtitle {
-  max-width: 520px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.hero-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.hero-meta strong {
-  color: var(--ink-2);
-  font-weight: 550;
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.dashboard-hero__aside {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-height: 240px;
-  border-left: 1px solid var(--border);
-  background:
-    radial-gradient(circle at 50% 40%, var(--accent-soft), transparent 62%),
-    var(--surface-2);
-}
-
-.device-art {
-  width: 156px;
-  height: 206px;
-}
-
-.device-art__shadow {
-  fill: var(--ink);
-  opacity: 0.08;
-}
-
-.device-art__body {
-  fill: var(--surface);
-  stroke: var(--border-strong);
-  stroke-width: 1.5;
-}
-
-.device-art__plate {
-  fill: var(--surface-3);
-  stroke: var(--border);
-  stroke-width: 1;
-}
-
-.device-art__accent {
-  fill: var(--accent);
-}
-
-.device-art__cutout {
-  fill: var(--bg);
-  stroke: var(--border);
-  stroke-width: 1;
-}
-
-.device-art__line {
-  stroke: var(--border-strong);
-  stroke-width: 1;
-}
-
-.device-art__text {
-  fill: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 6px;
-  letter-spacing: 0.08em;
-}
-
-.stat-note-accent {
-  color: var(--accent);
-}
-
-.activity-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.activity-item {
-  position: relative;
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  gap: 10px;
-  padding: 11px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.activity-item:last-child {
-  border-bottom: 0;
-}
-
-.activity-dot {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 2px;
-  border-radius: 50%;
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.activity-title {
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.activity-meta {
-  margin-top: 1px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.activity-time {
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: 10px;
-}
-
 /* Passkeys */
 
 .passkeys-toolbar {
@@ -334,6 +160,11 @@
   border-radius: 14px;
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+.pin-panel__icon.is-neutral {
+  background: var(--surface-2);
+  color: var(--muted);
 }
 
 .pin-panel__icon.is-success {
@@ -644,13 +475,6 @@
   padding-top: 12px;
 }
 
-.dashboard-note {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 12px;
-}
-
 .image-meta {
   display: flex;
   flex-direction: column;
@@ -824,28 +648,7 @@
   color: var(--muted);
 }
 
-@media (max-width: 1080px) {
-  .dashboard-hero {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dashboard-hero__aside {
-    min-height: 190px;
-    border-top: 1px solid var(--border);
-    border-left: 0;
-  }
-
-}
-
 @media (max-width: 600px) {
-  .dashboard-hero__body {
-    padding: 22px;
-  }
-
-  .hero-title {
-    font-size: 22px;
-  }
-
   .firmware-card {
     padding: 20px;
   }

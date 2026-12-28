@@ -113,12 +113,6 @@ export function errorMessage(error: unknown): string {
   return "发生未知错误";
 }
 
-export function pinRetriesText(retries: number | null): string {
-  if (retries == null) return "尝试次数未知";
-  if (retries === 0) return "已锁定，需要重置安全密钥";
-  return `输错 ${retries} 次后锁定`;
-}
-
 export function pinErrorMessage(
   message: string,
   minLength: number,

@@ -40,7 +40,6 @@ export function Settings({
   return (
     <>
       <PageHeader
-        eyebrow="Preferences"
         title="设置"
         description="外观、数据目录与版本信息。"
         actions={demo ? <Badge tone="neutral">演示模式</Badge> : undefined}
@@ -95,7 +94,9 @@ export function Settings({
               <div className="setting-row__description">固件缓存与配置位于这里。</div>
             </div>
             <div className="settings-path-group">
-              <code className="settings-path">{dataDir.data ?? "读取中…"}</code>
+              <code className="settings-path">
+                {dataDir.error ? "读取失败" : (dataDir.data ?? "读取中…")}
+              </code>
               <Button
                 size="sm"
                 variant="ghost"
@@ -109,7 +110,7 @@ export function Settings({
           </div>
           {backupDir.error && <Banner tone="danger">{backupDir.error}</Banner>}
           <p className="ui-hint">
-            备份文件包含 resident credential，权限为 0600，应按密钥材料保管。
+            备份文件包含常驻凭据，权限为 0600，应按密钥材料保管。
           </p>
         </Card>
 

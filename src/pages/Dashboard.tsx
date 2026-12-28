@@ -43,7 +43,7 @@ export function Dashboard({ presence, onNavigate }: DashboardProps) {
           dot: "is-dfu",
           label: "下载模式",
           title: "ESP32-S3 处于下载模式",
-          description: `端口 ${dfuPort?.device ?? "—"}，Flash 固件 ${flashLabel}。安装固件前会先备份 part0。`,
+          description: `端口 ${dfuPort?.device ?? "—"}，Flash 固件 ${flashLabel}。安装前会备份 part0（空片跳过）。`,
         }
       : kind === "serial"
         ? {
@@ -109,7 +109,6 @@ export function Dashboard({ presence, onNavigate }: DashboardProps) {
   return (
     <>
       <PageHeader
-        eyebrow="Overview"
         title="概览"
         description="设备状态与下一步操作。"
         actions={

@@ -6,7 +6,7 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { Badge } from "../components/Badge";
 import { Banner } from "../components/Banner";
@@ -44,12 +44,12 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<PasskeyCredential | null>(null);
 
-  const lock = () => {
-    session.lock();
+  useEffect(() => {
+    if (session.unlocked) return;
     setQuery("");
     setFilter("all");
     setSelected(null);
-  };
+  }, [session.unlocked]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -80,14 +80,13 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
     return (
       <>
         <PageHeader
-          eyebrow="Resident credentials"
           title="通行密钥"
           description={
             pinMode === "unset"
-              ? "设置设备 PIN 后读取 resident passkey。"
+              ? "设置设备 PIN 后读取通行密钥。"
               : pinMode === "locked"
                 ? "PIN 已锁定，需要重置安全密钥。"
-                : "输入设备 PIN，读取设备上的 resident passkey。"
+                : "输入设备 PIN，读取设备上的通行密钥。"
           }
           actions={<Badge tone="neutral">只读</Badge>}
         />
@@ -123,16 +122,15 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
   return (
     <>
       <PageHeader
-        eyebrow="Resident credentials"
         title="通行密钥"
-        description="按网站分组的 resident passkey 清单。凭证私钥始终留在设备里。"
+        description="按网站分组的通行密钥清单。凭证私钥始终留在设备里。"
         actions={
           <>
             <Badge tone="success">
               <ShieldCheck size={11} />
               已解锁
             </Badge>
-            <Button variant="ghost" onClick={lock}>
+            <Button variant="ghost" onClick={session.lock}>
               <LockKeyhole size={15} />
               锁定
             </Button>
@@ -195,12 +193,12 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
             icon={<KeyRound size={20} />}
             title={
               session.credentials.length === 0
-                ? "还没有 resident passkey"
-                : "没有匹配的 passkey"
+                ? "还没有通行密钥"
+                : "没有匹配的通行密钥"
             }
             description={
               session.credentials.length === 0
-                ? "在网站上创建 passkey 时选择“使用安全密钥”，并确保网站要求 discoverable credential。"
+                ? "在网站上创建通行密钥时选择“使用安全密钥”，并确保网站要求 discoverable credential。"
                 : "换一个关键词，或把筛选切回“全部”。"
             }
           />

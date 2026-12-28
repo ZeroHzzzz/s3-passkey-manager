@@ -8,7 +8,6 @@ import { Banner } from "../components/Banner";
 import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
-import { PageHeader } from "../components/PageHeader";
 import { RestoreBackupDialog } from "../components/RestoreBackupDialog";
 import { api } from "../lib/api";
 import {
@@ -23,10 +22,9 @@ import type { BackupInfo, DeviceInfo, SerialPortInfo } from "../lib/types";
 interface BackupsProps {
   device: DeviceInfo | null;
   ports: SerialPortInfo[];
-  embedded?: boolean;
 }
 
-export function Backups({ device, ports, embedded = false }: BackupsProps) {
+export function Backups({ device, ports }: BackupsProps) {
   const backups = useAsyncData(() => api.listBackups(), []);
   const backupDir = useBackupDirectory();
   const [askBackupPath] = useAskBackupPath();
@@ -68,8 +66,8 @@ export function Backups({ device, ports, embedded = false }: BackupsProps) {
     setNotice(null);
     try {
       if (!selectedPort) throw new Error("请先把设备进入 DFU 模式，再恢复 part0。");
-      await api.restoreBackup(pendingRestore.id, selectedPort);
-      setNotice("part0 已写回设备。设备重启后请重新读取版本与 passkey 清单。");
+      await api.restoreBackup(pendingRestore.path, selectedPort);
+      setNotice("part0 已写回设备。设备重启后请重新读取版本与通行密钥清单。");
       setPendingRestore(null);
       backups.reload();
     } catch (reason) {
@@ -88,16 +86,7 @@ export function Backups({ device, ports, embedded = false }: BackupsProps) {
 
   return (
     <>
-      {embedded ? (
-        <div className="ui-inline mb-16">{headerActions}</div>
-      ) : (
-        <PageHeader
-          eyebrow="Credential partition"
-          title="备份"
-          description="备份和恢复 ESP32-S3 的 part0 凭证分区。备份文件包含 resident key，务必妥善保管。"
-          actions={headerActions}
-        />
-      )}
+      <div className="ui-inline mb-16">{headerActions}</div>
 
       {error && (
         <div className="mb-16">
@@ -114,7 +103,7 @@ export function Backups({ device, ports, embedded = false }: BackupsProps) {
         <Card title="创建备份" description="通过 ROM DFU 读取 part0，不需要刷写固件。">
           <div className="stack">
             <Banner tone="warning" title="备份仍然是敏感数据" icon={<ShieldAlert size={15} />}>
-              part0 里是 resident credential 记录。即使设备启用了 Flash Encryption，
+              part0 里是常驻凭据记录。即使设备启用了 Flash Encryption，
               备份也应按密钥材料对待；不要上传、不要放到公共目录。
             </Banner>
             <label className="ui-field">
@@ -166,7 +155,12 @@ export function Backups({ device, ports, embedded = false }: BackupsProps) {
           actions={<Badge tone="neutral">{backups.data?.length ?? 0}</Badge>}
           flush
         >
-          {backups.loading ? (
+          {backups.error ? (
+            <div className="ui-empty">
+              <div className="ui-empty__description">{backups.error}</div>
+              <Button onClick={backups.reload}>重试</Button>
+            </div>
+          ) : backups.loading ? (
             <div className="ui-empty">
               <Loader2 size={18} className="ui-spin ui-muted" />
               <div className="ui-empty__description">正在读取备份记录…</div>

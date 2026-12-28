@@ -9,7 +9,6 @@ import { FirmwareDetails } from "../components/FirmwareDetails";
 import { FirmwareImageFile } from "../components/FirmwareImageFile";
 import { FirmwareProgress } from "../components/FirmwareProgress";
 import { FirmwareUpdateDialog } from "../components/FirmwareUpdateDialog";
-import { PageHeader } from "../components/PageHeader";
 import { api } from "../lib/api";
 import {
   useAskBackupPath,
@@ -33,11 +32,12 @@ import type {
 } from "../lib/types";
 import { cx } from "../lib/cx";
 
+const UPDATE_JOB_KEY = "s3pm.updateJob";
+
 interface FirmwareProps {
   device: DeviceInfo | null;
   ports: SerialPortInfo[];
   onDeviceRefresh: () => void;
-  embedded?: boolean;
 }
 
 function friendlyReleaseError(message: string): string {
@@ -50,14 +50,16 @@ function friendlyReleaseError(message: string): string {
   return message;
 }
 
-export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: FirmwareProps) {
+export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
   const releaseState = useAsyncData(() => api.latestRelease(), []);
   const [image, setImage] = useState<FirmwareImageInfo | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [selectedPort, setSelectedPort] = useDfuPort(ports);
   const [backup, setBackup] = useState(true);
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [jobId, setJobId] = useState<string | null>(() =>
+    localStorage.getItem(UPDATE_JOB_KEY),
+  );
   const [starting, setStarting] = useState(false);
   const { job, error: jobError } = useJob(jobId);
   const backupDir = useBackupDirectory();
@@ -78,13 +80,19 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
   }, [selectedPort]);
 
   useEffect(() => {
+    if (jobId) localStorage.setItem(UPDATE_JOB_KEY, jobId);
+    else localStorage.removeItem(UPDATE_JOB_KEY);
+  }, [jobId]);
+
+  useEffect(() => {
     if (job?.state === "done" || job?.state === "error" || jobError) {
       setStarting(false);
     }
+    if (jobError?.includes("job not found")) setJobId(null);
     if (job?.state !== "done") return;
     flashVersion.reload();
     onDeviceRefresh();
-  }, [job?.state, jobError, onDeviceRefresh, flashVersion.reload]);
+  }, [job?.state, jobId, jobError, onDeviceRefresh, flashVersion.reload]);
 
   const download = async () => {
     setImageBusy(true);
@@ -153,7 +161,8 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
 
   const release = releaseState.data;
   const running = job?.state === "running" || job?.state === "queued";
-  const updateBusy = running || starting;
+  const resuming = jobId !== null && job === null && !jobError;
+  const updateBusy = running || starting || resuming;
   const blockedBySecurity = Boolean(security?.secureBoot || security?.flashEncryption);
   const currentVersion = device?.firmwareVersion ?? flashVersion.data ?? null;
   const hasFirmware = Boolean(currentVersion);
@@ -200,25 +209,22 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
 
   return (
     <>
-      {embedded ? (
-        <div className="ui-inline mb-16">{headerActions}</div>
-      ) : (
-        <PageHeader
-          eyebrow="Firmware"
-          title="固件"
-          description="首次安装和更新走同一条路径。先备份 part0，再写入合并镜像。"
-          actions={headerActions}
-        />
-      )}
+      <div className="ui-inline mb-16">{headerActions}</div>
 
       <div className="firmware-page">
         <section className="firmware-card">
           <div className="firmware-head">
             <div className="firmware-version-block">
-              <span className="firmware-label">{device ? "当前设备" : "Flash 固件"}</span>
+              <span className="firmware-label">
+                {device ? "当前设备" : "Flash 中的固件"}
+              </span>
               <span className="firmware-version">
                 {device?.firmwareVersion ??
-                  (flashVersion.loading ? "读取中…" : (flashVersion.data ?? "—"))}
+                  (flashVersion.error
+                    ? "读取失败"
+                    : flashVersion.loading
+                      ? "读取中…"
+                      : (flashVersion.data ?? "—"))}
               </span>
             </div>
             <ArrowRight size={18} className="firmware-arrow" />
@@ -284,7 +290,9 @@ export function Firmware({ device, ports, onDeviceRefresh, embedded = false }: F
 
           {imageError && <Banner tone="danger">{imageError}</Banner>}
           {actionError && <Banner tone="danger">{actionError}</Banner>}
-          {jobError && <Banner tone="danger">{jobError}</Banner>}
+          {jobError && !jobError.includes("job not found") && (
+            <Banner tone="danger">{jobError}</Banner>
+          )}
 
           <FirmwareProgress job={job} running={updateBusy} />
 

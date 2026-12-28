@@ -7,11 +7,24 @@ import type { PasskeyCredential, PresenceState } from "./types";
 const AUTO_LOCK_KEY = "s3pm.autoLockMinutes";
 const AUTO_LOCK_OPTIONS = [0, 1, 5, 15, 30];
 
+export function parseAutoLockMinutes(stored: string | null): number {
+  if (stored === null || stored.trim() === "") return 5;
+  const raw = Number(stored);
+  return AUTO_LOCK_OPTIONS.includes(raw) ? raw : 5;
+}
+
+export function autoLockExpired(
+  lastActivity: number,
+  now: number,
+  minutes: number,
+): boolean {
+  return minutes > 0 && now - lastActivity >= minutes * 60_000;
+}
+
 export function useAutoLockMinutes() {
-  const [minutes, setMinutes] = useState(() => {
-    const raw = Number(localStorage.getItem(AUTO_LOCK_KEY));
-    return AUTO_LOCK_OPTIONS.includes(raw) ? raw : 5;
-  });
+  const [minutes, setMinutes] = useState(() =>
+    parseAutoLockMinutes(localStorage.getItem(AUTO_LOCK_KEY)),
+  );
 
   useEffect(() => {
     localStorage.setItem(AUTO_LOCK_KEY, String(minutes));
@@ -150,15 +163,19 @@ export function usePasskeySession(
     const touch = () => {
       lastActivity.current = Date.now();
     };
-    const events = ["pointerdown", "keydown", "wheel"] as const;
+    const events = ["pointerdown", "pointermove", "keydown", "wheel"] as const;
     events.forEach((event) => window.addEventListener(event, touch, { passive: true }));
     return () => events.forEach((event) => window.removeEventListener(event, touch));
   }, [pin]);
 
   useEffect(() => {
+    if (pin) lastActivity.current = Date.now();
+  }, [autoLockMinutes, pin]);
+
+  useEffect(() => {
     if (!pin || autoLockMinutes <= 0) return;
     const timer = window.setInterval(() => {
-      if (Date.now() - lastActivity.current >= autoLockMinutes * 60_000) lock();
+      if (autoLockExpired(lastActivity.current, Date.now(), autoLockMinutes)) lock();
     }, 5_000);
     return () => window.clearInterval(timer);
   }, [pin, autoLockMinutes, lock]);
