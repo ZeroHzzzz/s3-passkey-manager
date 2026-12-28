@@ -86,7 +86,10 @@ npm run dev        # http://127.0.0.1:1420
 ```
 
 On Linux, Tauri 2 needs `webkit2gtk-4.1`, `gtk3`, `libsoup3`, `librsvg`, `libudev`, and the
-usual build tools. Install the device rules once:
+usual build tools. The device itself needs no vendor driver; see
+[docs/platform-support.md](docs/platform-support.md) for the OS matrix.
+
+Install the device rules once:
 
 ```bash
 sudo cp udev/99-picokey.rules /etc/udev/rules.d/
