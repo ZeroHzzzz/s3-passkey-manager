@@ -18,12 +18,6 @@ pub struct DeviceInfo {
     pub client_pin: bool,
     pub pin_min_length: Option<u32>,
     pub pin_retries: Option<u8>,
-    pub resident_credentials: Option<u32>,
-    pub remaining_credentials: Option<u32>,
-    pub max_resident_credentials: Option<u32>,
-    pub secure_boot: Option<bool>,
-    pub flash_encryption: Option<bool>,
-    pub is_picokey: bool,
     pub last_seen: Option<String>,
 }
 

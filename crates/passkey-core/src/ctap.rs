@@ -45,11 +45,6 @@ impl CtapService {
             .is_some_and(|entry| entry.1);
         let pin_min_length = (info.min_pin_length >= 4).then_some(info.min_pin_length);
         let firmware_version = format_version(info.firmware_version);
-        let remaining = if info.remaining_discoverable_credentials > 0 {
-            Some(info.remaining_discoverable_credentials)
-        } else {
-            None
-        };
         Ok(Some(DeviceInfo {
             path: path_of(device_info),
             product: non_empty(&device_info.product_string),
@@ -64,12 +59,6 @@ impl CtapService {
             client_pin,
             pin_min_length,
             pin_retries,
-            resident_credentials: None,
-            remaining_credentials: remaining,
-            max_resident_credentials: None,
-            secure_boot: None,
-            flash_encryption: None,
-            is_picokey: is_picokey(device_info),
             last_seen: Some(Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)),
         }))
     }
