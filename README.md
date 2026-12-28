@@ -4,9 +4,11 @@ A native, cross-platform desktop manager for [pico-fido](https://github.com/polh
 
 ![S3 Passkey Manager](docs/screenshot.webp)
 
-> **Status: alpha.** The Tauri application, Rust core, and UI are implemented. Firmware and
-> CTAP paths compile and the image logic is unit-tested, but no physical-board verification
-> has been recorded in this repository yet.
+> **Status: alpha.** The Tauri application, Rust core, and UI are implemented. Bring-up on an
+> ESP32-S3 SuperMini (2026-12-29) verified the blank-flash path end to end: the erased board
+> enumerated as ROM USB Serial/JTAG (`303a:1001`), the official pico-fido 8.4 image was written
+> at `0x0` and hash-verified, and the device re-enumerated as a FIDO HID key
+> (`2e8a:10fe`). The in-app DFU backup/restore and update job still need hardware verification.
 
 ## What it does
 
@@ -19,7 +21,8 @@ A native, cross-platform desktop manager for [pico-fido](https://github.com/polh
   - flash the merged image at `0x0` with `espflash`
   - verify that the device re-enumerates as a CTAP2 HID device
   - read and display Secure Boot / Flash Encryption state from eFuse in DFU mode
-- **Device dashboard**: firmware version, CTAP versions, AAGUID, PIN retries, and resident credential capacity.
+- **Device dashboard**: firmware version, CTAP versions, AAGUID, PIN state, PIN retries, and resident credential capacity.
+- **PIN management**: set the device PIN on first use and change it later through `authenticatorClientPIN`; unlock the resident passkey inventory with it.
 - **Resident passkey inventory (read-only)**: enumerate discoverable credentials through CTAP2 `authenticatorCredentialManagement`, grouped by relying party.
 - **Backups**: create, list, verify, and restore the `part0` credential partition.
 

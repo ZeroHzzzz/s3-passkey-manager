@@ -102,7 +102,8 @@ provision or re-key a device.
 partition size reported by the live partition table and verifies the resulting
 file size before writing the image.
 
-Backups are stored under the platform application data directory:
+Backups are stored in the configured backup directory (default: the platform
+application data directory):
 
 ```text
 backups/part0-YYYYMMDD-HHMMSS-<sha256-prefix>.bin
