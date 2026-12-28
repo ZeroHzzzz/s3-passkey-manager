@@ -102,8 +102,10 @@ provision or re-key a device.
 partition size reported by the live partition table and verifies the resulting
 file size before writing the image.
 
-Backups are stored in the configured backup directory (default: the platform
-application data directory):
+Backups are written to a path chosen in a save dialog (the prompt can be turned
+off), or to the configured backup directory with a unique name. Chosen paths
+outside that directory are indexed so they stay in the backup list. Default
+location:
 
 ```text
 backups/part0-YYYYMMDD-HHMMSS-<sha256-prefix>.bin

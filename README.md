@@ -21,9 +21,9 @@ A native, cross-platform desktop manager for [pico-fido](https://github.com/polh
   - flash the merged image at `0x0` with `espflash`
   - verify that the device re-enumerates as a CTAP2 HID device
   - read and display Secure Boot / Flash Encryption state from eFuse in DFU mode
-- **Device dashboard**: firmware version, CTAP versions, AAGUID, PIN state, PIN retries, and resident credential capacity.
+- **Device dashboard**: firmware version, CTAP versions, AAGUID, PIN state, and connection details.
 - **PIN management**: set the device PIN on first use and change it later through `authenticatorClientPIN`; unlock the resident passkey inventory with it.
-- **Resident passkey inventory (read-only)**: enumerate discoverable credentials through CTAP2 `authenticatorCredentialManagement`, grouped by relying party.
+- **Resident passkey inventory (read-only)**: enumerate discoverable credentials through CTAP2 `authenticatorCredentialManagement`, grouped by relying party, with an app-wide unlocked session and a configurable inactivity lock.
 - **Backups**: create, list, verify, and restore the `part0` credential partition.
 
 ## What it deliberately does not do

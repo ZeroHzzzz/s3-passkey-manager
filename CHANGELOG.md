@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with separate set, unlock, and locked states in the passkey inventory.
 - PIN change through `authenticatorClientPIN` changePIN, including current-PIN
   verification and new-PIN confirmation.
+- App-wide passkey unlock session: unlock once, keep it across pages, lock
+  manually or after a configurable inactivity timeout, and lock on device
+  removal or PIN change.
 - Four-page navigation (Overview, Passkeys, Device, Settings); PIN, firmware, and
   backups share one Device page with tabs, and Settings is limited to app
   preferences, data location, and version info.
@@ -25,9 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verification. Blank flash is detected and skips the (nonexistent) `part0`
   backup instead of failing the install.
 - `part0` backup history and restore. Each backup can be saved through a file
-  dialog (remembered as the default directory, with the prompt toggleable) or
-  written to the configured directory with a unique, non-overwriting name; the
-  full path is shown after each backup.
+  dialog (prompt toggleable) or written to the configured directory with a
+  unique, non-overwriting name; external paths are indexed, and the full path is
+  shown after each backup.
 - Secure Boot / Flash Encryption detection in DFU mode; the updater refuses
   unsigned images on hardened targets.
 - Linux udev rules for pico-fido HID and ESP32-S3 USB Serial/JTAG.
