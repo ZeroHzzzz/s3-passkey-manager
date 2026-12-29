@@ -291,7 +291,7 @@ pub fn start_update(
     let job_id = id.clone();
     let backup_target = backup_path.map(PathBuf::from);
     std::thread::spawn(move || {
-        let _guard = guard;
+        let guard = guard;
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             service.update(
                 &PathBuf::from(&image_path),
@@ -306,6 +306,9 @@ pub fn start_update(
                 |value, message| jobs.progress(&job_id, value, message),
             )
         }));
+        // Release the lease before publishing the terminal job state: the UI
+        // polls status and immediately refreshes the flash version.
+        drop(guard);
         match result {
             Ok(Ok(outcome)) => {
                 let message = if outcome.after.is_some() {
