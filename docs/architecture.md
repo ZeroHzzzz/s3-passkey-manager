@@ -11,9 +11,9 @@
 
 ```mermaid
 flowchart LR
-  UI["React + TypeScript UI"] -->|"typed invoke / events"| CMD["src-tauri commands"]
-  CMD --> COORD["OperationCoordinator\nsingle device lease + jobs"]
-  COORD --> CORE["crates/passkey-core"]
+  UI["React + TypeScript UI"] -->|"typed invoke / job status"| CMD["src-tauri commands"]
+  CMD --> GATE["OperationGate\nsingle device lease + jobs"]
+  GATE --> CORE["crates/passkey-core"]
   CORE --> PLAN["domain planners\nupdate / restore"]
   PLAN --> CTAP["ctap-hid-fido2"]
   PLAN --> FLASH["espflash (one DfuSession per operation)"]
@@ -38,7 +38,9 @@ flowchart LR
 - `start_update` spawns one job; job state is an enum and the job carries a
   stable error code. Closing the window while a job or lease is active is
   blocked and reported to the UI.
-- Presence polling uses cheap HID/serial enumeration; it does not open CTAP.
+- Presence polling uses cheap HID/serial enumeration every 3 seconds; CTAP is opened
+  only on a device change, an explicit refresh, a 30-second interval, or after an
+  operation.
 
 ### `passkey-core`
 

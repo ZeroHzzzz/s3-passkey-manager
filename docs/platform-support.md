@@ -80,11 +80,11 @@ MiniKey) makes it much more practical as a keychain device.
 
 ## Distribution status
 
-No installers or code signing are configured yet. The current build is a local
-Tauri binary. To make the manager convenient on other computers, the remaining
-work is:
+The repository has an unsigned release workflow for Linux, Windows, and macOS
+(`.github/workflows/release.yml`). Code signing and notarization are not configured
+yet. To make the manager convenient on other computers, the remaining work is:
 
-1. Windows MSI/NSIS installer, signed.
+1. Windows MSI/NSIS installer, Authenticode-signed.
 2. macOS DMG, signed and notarized.
 3. Linux AppImage/deb/rpm with the udev rule installed by the package.
 4. A short first-run help panel that explains DFU mode and permissions.

@@ -23,7 +23,7 @@ Use Tauri 2 with a React + TypeScript frontend and a Rust backend.
 
 - `crates/passkey-core` contains all device, image, release, flashing, and
   storage logic.
-- `src-tauri` exposes a narrow command surface and progress events.
+- `src-tauri` exposes a narrow command surface and typed job status.
 - The UI is a normal Vite application.
 
 Key Rust crates:

@@ -21,7 +21,7 @@ Run the full local check before opening a pull request:
 mise run check
 ```
 
-This runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, the frontend build, and `npm test` (Vitest).
+This runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `npm run lint`, the frontend build, and `npm test` (Vitest).
 
 ## Commit messages
 
@@ -89,6 +89,10 @@ Keep pull requests focused. One logical change per pull request is easier to rev
 - Error messages should tell the user what to do next.
 - Never log PINs, private keys, credential secrets, or full backup contents.
 - New firmware-writing code needs tests for the refusal paths: overlap, wrong flash size, missing `part0`, and unsupported secure-boot state.
+
+## Releases
+
+Release preparation is documented in [docs/releasing.md](docs/releasing.md).
 
 ## Pull requests
 

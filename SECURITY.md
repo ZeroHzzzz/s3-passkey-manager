@@ -5,8 +5,8 @@ credential partition. Treat security reports seriously.
 
 ## Supported versions
 
-The project is pre-alpha and has no stable releases yet. Security fixes are
-applied to the `main` branch.
+The project is alpha and has no stable releases yet. Security fixes are applied
+to the `main` branch.
 
 ## Reporting a vulnerability
 
@@ -45,10 +45,14 @@ Out of scope:
   unless Secure Boot and Flash Encryption are provisioned. This application warns
   about that state but cannot make an unprovisioned board equivalent to a
   commercial security key.
-- The management UI binds to localhost. State-changing commands require a
-  per-session token to reduce cross-site request forgery from a browser tab.
-- PINs are never written to disk or logs. They live only for the duration of the
-  operation.
+- The production UI is a Tauri WebView, not a local HTTP server. It has no network
+  listener; the capability file limits core/plugin permissions, the custom command surface
+  is registered explicitly in `src-tauri/src/lib.rs`, and the CSP blocks remote
+  scripts, objects, and frames. The Vite dev server binds to `127.0.0.1` only; do not
+  expose it to a network.
+- PINs are never written to disk or logs. They live in memory only while the session
+  is unlocked and are cleared on lock, idle timeout, window hide, device removal, or
+  process exit.
 - Backups contain the credential partition and are sensitive even when the
   partition is encrypted. Store them with restrictive permissions and never
   attach them to an issue.

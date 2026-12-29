@@ -103,9 +103,9 @@ There is no “override” switch in the UI.
 
 ## Backups
 
-`part0` contains the resident credential store. The updater reads exactly the
-partition size reported by the live partition table and verifies the resulting
-file size before writing the image.
+`part0` contains the resident credential store and the PIN state. The updater reads
+exactly the partition size reported by the live partition table and verifies the
+resulting file size before writing the image.
 
 Backups are written to a path chosen in a save dialog (the prompt can be turned
 off), or to the configured backup directory with a unique name. Chosen paths

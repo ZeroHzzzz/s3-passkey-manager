@@ -21,7 +21,8 @@ The inventory uses standard CTAP2 commands:
    PIN/UV protocols, firmware version, and remaining discoverable credential
    capacity.
 2. `authenticatorClientPIN` (0x06) to obtain a PIN/UV auth token with the
-   credential-management permission (`cm`).
+   credential-management permission (`cm`). This app is read-only: it does not call
+   `deleteCredential` or `updateUserInfo`.
 3. `authenticatorCredentialManagement` (0x0A):
    - `getCredsMetadata`
    - `enumerateRPsBegin` / `enumerateRPsNext`
@@ -39,7 +40,7 @@ user when to touch the key.
 - credential ID
 - public-key algorithm (ES256, EdDSA, etc.)
 - credProtect policy
-- resident credential count and remaining capacity
+- resident credential count (the number of rows loaded by the app)
 - PIN retry state
 
 ## What the UI cannot show
@@ -48,6 +49,8 @@ user when to touch the key.
 - non-resident credentials
 - creation time or last-used time (CTAP does not store them)
 - a verified website icon (icons require network requests and are opt-in)
+- remaining resident-credential capacity (available from `getCredsMetadata`, but not
+  shown by the current UI)
 
 ## Local metadata cache (planned, not exposed in the UI)
 
