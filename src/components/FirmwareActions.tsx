@@ -16,6 +16,7 @@ interface FirmwareActionsProps {
   upToDate: boolean;
   newer: boolean;
   backup: boolean;
+  backupRequired: boolean;
   onStart: () => void;
   onDownload: () => void;
   onBackupChange: (checked: boolean) => void;
@@ -35,6 +36,7 @@ export function FirmwareActions({
   upToDate,
   newer,
   backup,
+  backupRequired,
   onStart,
   onDownload,
   onBackupChange,
@@ -75,23 +77,27 @@ export function FirmwareActions({
             ) : (
               <Download size={16} />
             )}
-            {imageBusy ? "正在下载" : upToDate ? "重新安装固件" : "下载最新固件"}
+            {imageBusy
+              ? "正在下载"
+              : upToDate
+                ? "下载并重新安装"
+                : "下载最新固件"}
           </Button>
-        )}
-
-        {upToDate && !image && (
-          <span className="ui-hint">当前已是最新，仍可重新安装。</span>
         )}
 
         {image && (
           <label className="ui-check firmware-backup">
             <input
               type="checkbox"
-              checked={backup && hasFirmware}
+              checked={backupRequired || (backup && hasFirmware)}
               onChange={(event) => onBackupChange(event.target.checked)}
-              disabled={running || !hasFirmware}
+              disabled={running || !hasFirmware || backupRequired}
             />
-            {hasFirmware ? "刷写前备份 part0" : "空片，没有 part0 可备份"}
+            {backupRequired
+              ? "版本读取失败，已强制备份 part0"
+              : hasFirmware
+                ? "刷写前备份 part0"
+                : "空片，没有 part0 可备份"}
           </label>
         )}
       </div>

@@ -86,7 +86,7 @@ export const api = {
   flashVersion(port: string): Promise<string | null> {
     return isTauri
       ? invoke("flash_firmware_version", { port })
-      : Promise.resolve("v8.0-demo");
+      : Promise.resolve("v8.0");
   },
 
   securityReport(port: string): Promise<SecurityReport> {

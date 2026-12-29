@@ -231,10 +231,6 @@
 
 /* Firmware */
 
-.firmware-page {
-  max-width: 880px;
-}
-
 .firmware-card {
   padding: 26px;
   border: 1px solid var(--border);
@@ -273,7 +269,7 @@
 }
 
 .firmware-version--muted {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .firmware-arrow {

@@ -20,6 +20,7 @@ import {
 import {
   backupFileName,
   compareFirmwareVersions,
+  displayFirmwareVersion,
   errorMessage,
   firmwareVersionNumber,
   formatDate,
@@ -165,8 +166,11 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
   const updateBusy = running || starting || resuming;
   const blockedBySecurity = Boolean(security?.secureBoot || security?.flashEncryption);
   const currentVersion = device?.firmwareVersion ?? flashVersion.data ?? null;
-  const hasFirmware = Boolean(currentVersion);
-  const wantsBackup = backup && hasFirmware;
+  const firmwareUnknown = !device && !flashVersion.loading && flashVersion.error !== null;
+  // A failed version read must not look like a blank chip: keep the backup
+  // enabled so a known part0 is never overwritten without one.
+  const hasFirmware = Boolean(currentVersion) || firmwareUnknown;
+  const wantsBackup = firmwareUnknown || (backup && hasFirmware);
   const currentNumber = firmwareVersionNumber(currentVersion);
   const targetNumber = firmwareVersionNumber(release?.tag);
   const comparison =
@@ -179,20 +183,20 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
     image && selectedPort && !updateBusy && !blockedBySecurity && !flashVersion.loading,
   );
   const statusLabel = !hasFirmware
-    ? !device && flashVersion.error
-      ? "无法读取 Flash"
-      : flashVersion.loading && !device
-        ? "读取中…"
-        : release || image
-          ? "首次安装"
-          : "待检查"
-    : upToDate
-      ? "已是最新"
-      : newer
-        ? "高于最新版本"
-        : release || image
-          ? "可更新"
-          : "待检查";
+    ? flashVersion.loading && !device
+      ? "读取中…"
+      : release || image
+        ? "首次安装"
+        : "待检查"
+    : firmwareUnknown
+      ? "版本未知"
+      : upToDate
+        ? "已是最新"
+        : newer
+          ? "高于最新版本"
+          : release || image
+            ? "可更新"
+            : "待检查";
 
   const headerActions = (
     <>
@@ -219,30 +223,49 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
                 {device ? "当前设备" : "Flash 中的固件"}
               </span>
               <span className="firmware-version">
-                {device?.firmwareVersion ??
-                  (flashVersion.error
+                {device
+                  ? (displayFirmwareVersion(device.firmwareVersion) ?? "—")
+                  : flashVersion.error
                     ? "读取失败"
                     : flashVersion.loading
                       ? "读取中…"
-                      : (flashVersion.data ?? "—"))}
+                      : (displayFirmwareVersion(flashVersion.data) ?? "—")}
               </span>
             </div>
             <ArrowRight size={18} className="firmware-arrow" />
             <div className="firmware-version-block">
               <span className="firmware-label">最新版本</span>
-              <span className="firmware-version firmware-version--muted">
-                {release?.tag ?? image?.releaseTag ?? "—"}
+              <span
+                className={cx(
+                  "firmware-version",
+                  upToDate && "firmware-version--muted",
+                )}
+              >
+                {displayFirmwareVersion(release?.tag ?? image?.releaseTag ?? null) ??
+                  "—"}
               </span>
             </div>
-            <Badge tone={upToDate ? "success" : hasFirmware ? "accent" : "neutral"}>
+            <Badge
+              tone={
+                firmwareUnknown
+                  ? "neutral"
+                  : upToDate
+                    ? "success"
+                    : hasFirmware
+                      ? "accent"
+                      : "neutral"
+              }
+            >
               {statusLabel}
             </Badge>
           </div>
 
           <p className="firmware-description">
-            {release
-              ? `${release.tag}，发布于 ${formatDate(release.publishedAt)}；写入 0x0，不覆盖 part0`
-              : "官方 ESP32-S3 合并镜像。下载后会自动校验分区表，再引导你进入 DFU。"}
+            {firmwareUnknown
+              ? "无法读取当前版本。为避免覆盖现有凭据，更新必须附带 part0 备份。"
+              : release
+                ? `发布于 ${formatDate(release.publishedAt)}；写入 0x0，不覆盖 part0`
+                : "官方 ESP32-S3 合并镜像。下载后会自动校验分区表，再引导你进入 DFU。"}
           </p>
 
           {releaseState.loading && (
@@ -282,6 +305,7 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
             newer={newer}
             hasFirmware={hasFirmware}
             backup={wantsBackup}
+            backupRequired={firmwareUnknown}
             onStart={() => setConfirming(true)}
             onDownload={download}
             onBackupChange={setBackup}

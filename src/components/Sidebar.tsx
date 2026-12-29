@@ -1,6 +1,7 @@
 import { Cpu, KeyRound, LayoutDashboard, Settings } from "lucide-react";
 
 import { cx } from "../lib/cx";
+import { displayFirmwareVersion } from "../lib/format";
 import type { Navigate, PageId, PresenceState, ThemeMode } from "../lib/types";
 import { ThemeCycleButton } from "./ThemeSwitch";
 
@@ -95,7 +96,7 @@ export function Sidebar({
           {kind === "fido" && device ? (
             <>
               <div>{device.product ?? "pico-fido"}</div>
-              <div>固件 {device.firmwareVersion}</div>
+              <div>固件 {displayFirmwareVersion(device.firmwareVersion) ?? "—"}</div>
             </>
           ) : kind === "dfu" ? (
             <>

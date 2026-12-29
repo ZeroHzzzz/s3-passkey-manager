@@ -1,6 +1,12 @@
 import { HardDrive, RotateCcw } from "lucide-react";
 
-import { formatBytes, formatDate, formatOffset, shortHex } from "../lib/format";
+import {
+  displayFirmwareVersion,
+  formatBytes,
+  formatDate,
+  formatOffset,
+  shortHex,
+} from "../lib/format";
 import type { BackupInfo } from "../lib/types";
 import { Button } from "./Button";
 import { CopyButton } from "./CopyButton";
@@ -46,7 +52,9 @@ export function BackupTable({ backups, onRestore }: BackupTableProps) {
               </td>
               <td>
                 <div>{backup.deviceSerial ?? "—"}</div>
-                <div className="ui-table__muted">固件 {backup.firmwareVersion ?? "—"}</div>
+                <div className="ui-table__muted">
+                  固件 {displayFirmwareVersion(backup.firmwareVersion) ?? "—"}
+                </div>
               </td>
               <td>
                 <span className="ui-table__muted">{formatDate(backup.createdAt)}</span>

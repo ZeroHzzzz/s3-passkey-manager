@@ -4,6 +4,7 @@ import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { PageHeader } from "../components/PageHeader";
 import { api } from "../lib/api";
+import { ctapVersionLabel, displayFirmwareVersion } from "../lib/format";
 import { useAsyncData } from "../lib/hooks";
 import type { Navigate, PresenceState } from "../lib/types";
 import { cx } from "../lib/cx";
@@ -18,6 +19,7 @@ export function Dashboard({ presence, onNavigate }: DashboardProps) {
   const isFido = kind === "fido" && device != null;
   const pinUnset = isFido && !device.clientPin;
   const pinLocked = isFido && device.pinRetries === 0;
+  const ctapVersions = device?.ctapVersions.map(ctapVersionLabel) ?? [];
   const flashVersion = useAsyncData(
     () =>
       kind === "dfu" && dfuPort
@@ -29,14 +31,14 @@ export function Dashboard({ presence, onNavigate }: DashboardProps) {
     ? "读取中…"
     : flashVersion.error
       ? "读取失败"
-      : (flashVersion.data ?? "空");
+      : (displayFirmwareVersion(flashVersion.data) ?? "空");
 
   const status = isFido
     ? {
         dot: "is-online",
         label: "已连接",
         title: device.product ?? "pico-fido",
-        description: `固件 ${device.firmwareVersion}、CTAP ${device.ctapVersions.at(-1) ?? "—"}`,
+        description: `固件 ${displayFirmwareVersion(device.firmwareVersion) ?? "—"}、${ctapVersions.at(-1) ?? "—"}`,
       }
     : kind === "dfu"
       ? {
@@ -71,7 +73,9 @@ export function Dashboard({ presence, onNavigate }: DashboardProps) {
       <Button
         variant="primary"
         onClick={() =>
-          pinLocked ? onNavigate("device", "pin") : onNavigate("passkeys")
+          pinUnset || pinLocked
+            ? onNavigate("device", "pin")
+            : onNavigate("passkeys")
         }
       >
         <KeyRound size={15} />
@@ -136,9 +140,9 @@ export function Dashboard({ presence, onNavigate }: DashboardProps) {
               <dt>产品</dt>
               <dd>{device.product ?? "—"}</dd>
               <dt>固件</dt>
-              <dd>{device.firmwareVersion}</dd>
+              <dd>{displayFirmwareVersion(device.firmwareVersion) ?? "—"}</dd>
               <dt>CTAP</dt>
-              <dd>{device.ctapVersions.join("、") || "未知"}</dd>
+              <dd>{ctapVersions.join("、") || "未知"}</dd>
               <dt>PIN</dt>
               <dd>
                 {pinUnset ? "未设置" : device.pinRetries === 0 ? "已锁定" : "已设置"}

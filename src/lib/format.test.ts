@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   backupFileName,
   compareFirmwareVersions,
+  credProtectLabel,
+  ctapVersionLabel,
+  displayFirmwareVersion,
   firmwareVersionNumber,
   pinErrorMessage,
 } from "./format";
@@ -17,11 +20,39 @@ describe("firmwareVersionNumber", () => {
   });
 });
 
+describe("displayFirmwareVersion", () => {
+  it("drops only the release prefix", () => {
+    expect(displayFirmwareVersion("v8.4")).toBe("8.4");
+    expect(displayFirmwareVersion("v8.0-dirty")).toBe("8.0-dirty");
+    expect(displayFirmwareVersion(" 8.4 ")).toBe("8.4");
+    expect(displayFirmwareVersion(null)).toBeNull();
+  });
+});
+
 describe("compareFirmwareVersions", () => {
   it("compares numeric components", () => {
     expect(compareFirmwareVersions("8.10", "8.4")).toBeGreaterThan(0);
     expect(compareFirmwareVersions("8.4", "8.4.0")).toBe(0);
     expect(compareFirmwareVersions("8.0", "8.4")).toBeLessThan(0);
+  });
+});
+
+describe("credProtectLabel", () => {
+  it("uses Chinese protection labels", () => {
+    expect(credProtectLabel(1)).toBe("UV 可选");
+    expect(credProtectLabel(2)).toBe("UV 可选 + 清单");
+    expect(credProtectLabel(3)).toBe("UV 必需");
+    expect(credProtectLabel(null)).toBe("默认");
+  });
+});
+
+describe("ctapVersionLabel", () => {
+  it("turns CTAP constants into readable labels", () => {
+    expect(ctapVersionLabel("U2F_V2")).toBe("U2F");
+    expect(ctapVersionLabel("FIDO_2_0")).toBe("CTAP 2.0");
+    expect(ctapVersionLabel("FIDO_2_1")).toBe("CTAP 2.1");
+    expect(ctapVersionLabel("FIDO_2_3")).toBe("CTAP 2.3");
+    expect(ctapVersionLabel("unknown")).toBe("unknown");
   });
 });
 

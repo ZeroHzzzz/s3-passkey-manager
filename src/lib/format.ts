@@ -60,13 +60,13 @@ export function initialOf(value: string | null | undefined): string {
 export function credProtectLabel(value: number | null): string {
   switch (value) {
     case 1:
-      return "UV optional";
+      return "UV 可选";
     case 2:
-      return "UV optional + list";
+      return "UV 可选 + 清单";
     case 3:
-      return "UV required";
+      return "UV 必需";
     default:
-      return "default";
+      return "默认";
   }
 }
 
@@ -105,6 +105,20 @@ export function firmwareVersionNumber(value: string | null | undefined): string 
   if (!value) return null;
   const normalized = value.trim().replace(/^v/i, "").split("-")[0];
   return normalized || null;
+}
+
+export function displayFirmwareVersion(
+  value: string | null | undefined,
+): string | null {
+  if (!value) return null;
+  return value.trim().replace(/^v(?=\d)/i, "") || null;
+}
+
+export function ctapVersionLabel(version: string): string {
+  const normalized = version.trim();
+  if (normalized === "U2F_V2") return "U2F";
+  const match = /^FIDO_(\d+)_(\d+)$/.exec(normalized);
+  return match ? `CTAP ${match[1]}.${match[2]}` : normalized;
 }
 
 export function errorMessage(error: unknown): string {

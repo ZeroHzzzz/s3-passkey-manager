@@ -1,4 +1,8 @@
-import { formatBytes, shortHex } from "../lib/format";
+import {
+  displayFirmwareVersion,
+  formatBytes,
+  shortHex,
+} from "../lib/format";
 import type { FirmwareImageInfo } from "../lib/types";
 import { BackupLocation } from "./BackupLocation";
 import { Banner } from "./Banner";
@@ -58,7 +62,9 @@ export function FirmwareUpdateDialog({
           </p>
           <dl className="ui-kv">
             <dt>目标版本</dt>
-            <dd>{image.releaseTag ?? "本地镜像"}</dd>
+            <dd>
+              {displayFirmwareVersion(image.releaseTag) ?? "本地镜像"}
+            </dd>
             <dt>大小</dt>
             <dd>{formatBytes(image.size)}</dd>
             <dt>SHA-256</dt>
