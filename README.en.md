@@ -214,6 +214,7 @@ enumerated in the app, and then deleted; no real account credentials were used.
 - [Passkey inventory](docs/passkey-inventory.md)
 - [Platform support](docs/platform-support.md)
 - [Releasing](docs/releasing.md)
+- [Hardware verification record (2026-12-29)](docs/verification/2026-12-29.md)
 
 ## Contributing
 

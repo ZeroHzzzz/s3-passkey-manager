@@ -11,6 +11,7 @@ Most design documents in this repository are written in English. Start here:
 - [Platform support](../platform-support.md)
 - [Product logic](product-logic.md) — English translation
 - [Releasing](../releasing.md)
+- [Hardware verification record](../verification/2026-12-29.md)
 - [ADR 0001: Tauri 2, React, and Rust](../decisions/0001-stack.md)
 - [ADR 0002: Core boundaries](../decisions/0002-core-boundaries.md)
 

@@ -189,6 +189,7 @@ npm run dev        # http://127.0.0.1:1420
 - [凭据清单](docs/passkey-inventory.md)
 - [平台支持](docs/platform-support.md)
 - [发布流程](docs/releasing.md)
+- [真机验收记录（2026-12-29）](docs/verification/2026-12-29.md)
 
 ## 参与贡献
 
