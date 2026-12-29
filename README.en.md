@@ -1,6 +1,7 @@
 # S3 Passkey Manager
 
 [![CI](https://github.com/ZeroHzzzz/s3-passkey-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/ZeroHzzzz/s3-passkey-manager/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/ZeroHzzzz/s3-passkey-manager?include_prereleases)](https://github.com/ZeroHzzzz/s3-passkey-manager/releases)
 ![status: alpha](https://img.shields.io/badge/status-alpha-orange)
 ![license: MIT](https://img.shields.io/badge/license-MIT-green)
 
@@ -59,8 +60,10 @@ A native, cross-platform desktop manager for
 
 ## Quick start
 
-This is alpha and has no signed release package; run from source. Release and
-signing status is documented in [docs/releasing.md](docs/releasing.md).
+This is alpha and the release package is unsigned. Download it from
+[Releases](https://github.com/ZeroHzzzz/s3-passkey-manager/releases), or run from
+source. Release and signing status is documented in
+[docs/releasing.md](docs/releasing.md).
 
 Prerequisites: [mise](https://mise.jdx.dev/), plus the platform WebView
 dependencies for Tauri 2.

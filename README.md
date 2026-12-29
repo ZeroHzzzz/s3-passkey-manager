@@ -1,6 +1,7 @@
 # S3 Passkey Manager
 
 [![CI](https://github.com/ZeroHzzzz/s3-passkey-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/ZeroHzzzz/s3-passkey-manager/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/ZeroHzzzz/s3-passkey-manager?include_prereleases)](https://github.com/ZeroHzzzz/s3-passkey-manager/releases)
 ![status: alpha](https://img.shields.io/badge/status-alpha-orange)
 ![license: MIT](https://img.shields.io/badge/license-MIT-green)
 
@@ -50,8 +51,9 @@
 
 ## 快速开始
 
-当前为 alpha，尚无签名发布包，建议从源码运行。发布构建和签名状态见
-[docs/releasing.md](docs/releasing.md)。
+当前为 alpha，发布包未签名，可从
+[Releases](https://github.com/ZeroHzzzz/s3-passkey-manager/releases) 下载，也可以
+从源码运行。发布构建和签名状态见 [docs/releasing.md](docs/releasing.md)。
 
 前置条件：[mise](https://mise.jdx.dev/)，以及 Tauri 2 所需的平台 WebView
 依赖。
