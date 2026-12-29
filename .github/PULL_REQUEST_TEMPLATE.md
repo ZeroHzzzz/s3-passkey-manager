@@ -14,7 +14,9 @@
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+npm run lint
 npm run build
+npm test
 ```
 
 ## Checklist

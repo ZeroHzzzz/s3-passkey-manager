@@ -3,7 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "description": "Native manager and firmware updater for pico-fido on ESP32-S3",
+  "license": "MIT",
+  "author": "s3-passkey-manager contributors",
   "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
