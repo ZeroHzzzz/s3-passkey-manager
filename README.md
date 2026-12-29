@@ -1,5 +1,6 @@
 # S3 Passkey Manager
 
+[![CI](https://github.com/ZeroHzzzz/s3-passkey-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/ZeroHzzzz/s3-passkey-manager/actions/workflows/ci.yml)
 ![status: alpha](https://img.shields.io/badge/status-alpha-orange)
 ![license: MIT](https://img.shields.io/badge/license-MIT-green)
 

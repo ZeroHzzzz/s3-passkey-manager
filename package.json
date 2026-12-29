@@ -5,6 +5,14 @@
   "description": "Native manager and firmware updater for pico-fido on ESP32-S3",
   "license": "MIT",
   "author": "s3-passkey-manager contributors",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZeroHzzzz/s3-passkey-manager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ZeroHzzzz/s3-passkey-manager/issues"
+  },
+  "homepage": "https://github.com/ZeroHzzzz/s3-passkey-manager#readme",
   "type": "module",
   "engines": {
     "node": ">=20.19"

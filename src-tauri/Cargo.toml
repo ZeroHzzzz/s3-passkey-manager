@@ -3,6 +3,8 @@ name = "s3-passkey-manager"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 authors.workspace = true
 description = "Native manager and firmware updater for pico-fido on ESP32-S3"
 
