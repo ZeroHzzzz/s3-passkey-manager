@@ -241,3 +241,28 @@ fn cred_protect_value(policy: CredentialProtectionPolicy) -> Option<u32> {
         CredentialProtectionPolicy::UserVerificationRequired => Some(3),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::validate_new_pin;
+
+    #[test]
+    fn accepts_the_supported_pin_lengths() {
+        assert!(validate_new_pin("1234").is_ok());
+        assert!(validate_new_pin(&"a".repeat(63)).is_ok());
+    }
+
+    #[test]
+    fn counts_unicode_characters_not_bytes() {
+        assert!(validate_new_pin(&"密".repeat(4)).is_ok());
+        assert!(validate_new_pin(&"密".repeat(3)).is_err());
+    }
+
+    #[test]
+    fn rejects_pins_outside_the_policy() {
+        let short = validate_new_pin("123").unwrap_err().to_string();
+        let long = validate_new_pin(&"a".repeat(64)).unwrap_err().to_string();
+        assert!(short.contains("4 and 63"));
+        assert!(long.contains("4 and 63"));
+    }
+}
