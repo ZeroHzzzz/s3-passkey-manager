@@ -123,7 +123,7 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
     <>
       <PageHeader
         title="通行密钥"
-        description="按网站分组的通行密钥清单。凭证私钥始终留在设备里。"
+        description="设备上的常驻通行密钥清单。凭证私钥始终留在设备里。"
         actions={
           <>
             <Badge tone="success">
