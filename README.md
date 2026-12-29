@@ -16,8 +16,7 @@ A native, cross-platform desktop manager for [pico-fido](https://github.com/polh
 > (`2e8a:10fe`). The CTAP path was also exercised on that device: enumeration, PIN
 > unlock in the app, PIN change through the core, resident-credential enumeration, and
 > the in-app session lock. The in-app DFU backup/restore and update job still need
-> hardware verification; test
-> credentials were removed after the run.
+> hardware verification; test credentials were removed after the run.
 
 ## What it does
 
