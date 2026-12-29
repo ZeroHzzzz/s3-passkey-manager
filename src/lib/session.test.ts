@@ -195,6 +195,41 @@ describe("passkey session", () => {
     expect(current.refresh).toHaveBeenCalled();
   });
 
+  it("locks when a sync fails with a PIN error", async () => {
+    vi.mocked(api.listCredentials).mockResolvedValueOnce([credential]);
+    const { result } = renderHook(() => usePasskeySession(makePresence(), 5));
+    await act(async () => {
+      await result.current.unlock("1234");
+    });
+
+    vi.mocked(api.listCredentials).mockRejectedValue(
+      "0x31 CTAP2_ERR_PIN_INVALID PIN Invalid.",
+    );
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(result.current.unlocked).toBe(false);
+    expect(result.current.unlockError).toContain("PIN 错误");
+  });
+
+  it("keeps the session on a transient sync error", async () => {
+    vi.mocked(api.listCredentials).mockResolvedValueOnce([credential]);
+    const { result } = renderHook(() => usePasskeySession(makePresence(), 5));
+    await act(async () => {
+      await result.current.unlock("1234");
+    });
+
+    vi.mocked(api.listCredentials).mockRejectedValue("network down");
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(result.current.unlocked).toBe(true);
+    expect(result.current.error).toContain("network down");
+    expect(result.current.credentials).toHaveLength(1);
+  });
+
   it("maps a wrong PIN and refreshes the device state", async () => {
     const current = makePresence();
     vi.mocked(api.listCredentials).mockRejectedValue(
