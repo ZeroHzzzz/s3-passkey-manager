@@ -81,6 +81,7 @@ export function PinManager({ device, onChanged }: PinManagerProps) {
       setConfirmPin("");
       onChanged?.();
     } catch (reason) {
+      if (changing) setCurrentPin("");
       setError(pinErrorMessage(reason, minLength, changing ? "change" : "set"));
     } finally {
       setBusy(false);

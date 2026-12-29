@@ -137,8 +137,8 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
         <LockKeyhole size={15} />
         <span>
           {session.autoLockMinutes > 0
-            ? `已解锁；${session.autoLockMinutes} 分钟无操作后自动锁定。`
-            : "已解锁；自动锁定已关闭。"}
+            ? `已解锁；${session.autoLockMinutes} 分钟无操作后自动锁定；最小化也会立即锁定。`
+            : "已解锁；空闲不自动锁定；最小化仍会立即锁定。"}
         </span>
       </div>
 

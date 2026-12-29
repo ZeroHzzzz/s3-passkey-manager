@@ -46,8 +46,14 @@ export function PinGate({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (disabled) return;
-    if (settingUp) onSetPin(pin);
-    else onUnlock(pin);
+    if (settingUp) {
+      onSetPin(pin);
+      setConfirm("");
+    } else {
+      onUnlock(pin);
+    }
+    // Do not leave the submitted PIN in the DOM while the request runs.
+    setPin("");
   };
 
   if (mode === "locked") {
@@ -135,7 +141,7 @@ export function PinGate({
           ) : (
             <div className="pin-gate__footer">
               <LockKeyhole size={13} />
-              PIN 仅保存在应用内存中，锁定或退出后清除，不会写入磁盘或日志。
+              PIN 仅保存在应用内存中，锁定或退出后清除；错误次数由设备固件管理，用尽后需要重置。
             </div>
           )}
         </div>

@@ -190,6 +190,24 @@ describe("passkey session", () => {
     expect(result.current.unlocked).toBe(true);
   });
 
+  it("locks immediately when the window becomes hidden", async () => {
+    vi.mocked(api.listCredentials).mockResolvedValue([credential]);
+    const { result } = renderHook(() => usePasskeySession(makePresence(), 5));
+
+    await act(async () => {
+      await result.current.unlock("1234");
+    });
+    expect(result.current.unlocked).toBe(true);
+
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+
+    expect(result.current.unlocked).toBe(false);
+  });
+
   it("locks when the device disappears", async () => {
     vi.mocked(api.listCredentials).mockResolvedValue([credential]);
     const { result, rerender } = renderHook(

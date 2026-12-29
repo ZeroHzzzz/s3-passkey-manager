@@ -142,7 +142,8 @@ export function Settings({
             </select>
           </div>
           <p className="ui-hint">
-            PIN 只保存在应用内存中，锁定或退出后清除，不写入磁盘或日志。
+            PIN 只保存在应用内存中，锁定或退出后清除。空闲超时之外，最小化或切到后台也会立即锁定；
+            “不自动锁定”只表示不因空闲超时锁定。
           </p>
         </Card>
 

@@ -167,6 +167,15 @@ export function usePasskeySession(
 
   useEffect(() => {
     if (!pin) return;
+    const onVisibilityChange = () => {
+      if (document.hidden) lock();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [pin, lock]);
+
+  useEffect(() => {
+    if (!pin) return;
     const touch = () => {
       lastActivity.current = Date.now();
     };
