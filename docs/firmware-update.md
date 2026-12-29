@@ -129,6 +129,24 @@ backup size/SHA-256, requires the live `part0` offset and size to match the
 sidecar, and rejects a serial mismatch when both sides are known. A safety
 backup is taken first, and the written range is read back and hashed.
 
+## Hardware verification (2026-12-29)
+
+On an ESP32-S3 SuperMini running pico-fido 8.4 with a PIN and one resident
+credential, the update and restore paths were exercised end to end:
+
+- part0 backup produced a `0600` file and a sidecar with the device serial and
+  firmware version;
+- the official image was written, and the resident credential kept the same
+  credential ID;
+- restore accepted the matching serial and rejected a mismatched serial before
+  writing;
+- restore wrote the backup and verified the range by reading it back;
+- a wrong expected image SHA-256 was rejected before the DFU session was opened.
+
+The board did not leave ROM DFU by itself after either write. The app logs
+`write complete; device did not reconnect, replug USB or press RESET`, and
+`after` is null until the key is replugged.
+
 ## Future work (not in scope)
 
 - A firmware patch that handles a vendor HID "reboot to DFU" command would allow

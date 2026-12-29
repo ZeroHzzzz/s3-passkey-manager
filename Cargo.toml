@@ -8,7 +8,6 @@ edition = "2021"
 license = "MIT"
 authors = ["s3-passkey-manager contributors"]
 repository = "https://github.com/ZeroHzzzz/s3-passkey-manager"
-homepage = "https://github.com/ZeroHzzzz/s3-passkey-manager"
 
 [workspace.dependencies]
 passkey-core = { path = "crates/passkey-core" }
