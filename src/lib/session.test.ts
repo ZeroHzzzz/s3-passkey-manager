@@ -14,6 +14,7 @@ import { api } from "./api";
 import {
   autoLockExpired,
   parseAutoLockMinutes,
+  useAutoLockMinutes,
   usePasskeySession,
 } from "./session";
 
@@ -65,6 +66,19 @@ function makePresence(kind: PresenceState["kind"] = "fido"): PresenceState {
 }
 
 describe("auto-lock settings", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("persists the selected timeout", () => {
+    localStorage.setItem("s3pm.autoLockMinutes", "15");
+    const { result } = renderHook(() => useAutoLockMinutes());
+
+    expect(result.current[0]).toBe(15);
+    act(() => result.current[1](0));
+    expect(localStorage.getItem("s3pm.autoLockMinutes")).toBe("0");
+  });
+
   it("defaults to five minutes without a stored value", () => {
     expect(parseAutoLockMinutes(null)).toBe(5);
     expect(parseAutoLockMinutes("")).toBe(5);
@@ -145,6 +159,23 @@ describe("passkey session", () => {
     await act(async () => {
       vi.advanceTimersByTime(65_000);
     });
+    expect(result.current.unlocked).toBe(false);
+  });
+
+  it("locks on focus after the timeout expired", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    vi.mocked(api.listCredentials).mockResolvedValue([credential]);
+    const { result } = renderHook(() => usePasskeySession(makePresence(), 1));
+
+    await act(async () => {
+      await result.current.unlock("1234");
+    });
+    vi.setSystemTime(new Date("2026-01-01T00:01:01Z"));
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+
     expect(result.current.unlocked).toBe(false);
   });
 

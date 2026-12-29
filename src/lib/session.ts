@@ -174,10 +174,17 @@ export function usePasskeySession(
 
   useEffect(() => {
     if (!pin || autoLockMinutes <= 0) return;
-    const timer = window.setInterval(() => {
+    const check = () => {
       if (autoLockExpired(lastActivity.current, Date.now(), autoLockMinutes)) lock();
-    }, 5_000);
-    return () => window.clearInterval(timer);
+    };
+    const timer = window.setInterval(check, 5_000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
   }, [pin, autoLockMinutes, lock]);
 
   return {
