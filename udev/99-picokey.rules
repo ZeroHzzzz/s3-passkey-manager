@@ -1,4 +1,7 @@
-# pico-fido default USB HID identity
+# pico-fido default USB HID identity (upstream CMakeLists: 0x2E8A:0x10FE)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2e8a", ATTRS{idProduct}=="10fe", TAG+="uaccess"
+
+# Legacy pico-fido builds that used the FIDO test VID/PID
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="feff", ATTRS{idProduct}=="fcfd", TAG+="uaccess"
 
 # ESP32-S3 USB Serial/JTAG (ROM download mode)

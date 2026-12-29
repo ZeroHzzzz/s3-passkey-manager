@@ -40,6 +40,9 @@ jobs:
       - name: Rust tests
         run: cargo test --workspace
 
+      - name: Frontend lint
+        run: npm run lint
+
       - name: Frontend build
         run: npm run build
 

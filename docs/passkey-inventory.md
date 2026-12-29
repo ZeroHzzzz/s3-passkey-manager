@@ -49,7 +49,11 @@ user when to touch the key.
 - creation time or last-used time (CTAP does not store them)
 - a verified website icon (icons require network requests and are opt-in)
 
-## Local metadata cache (planned)
+## Local metadata cache (planned, not exposed in the UI)
+
+The current UI intentionally shows only data the authenticator returns. It does
+not display notes, tags, imported flags, or first/last seen timestamps until a
+store exists.
 
 CTAP metadata is often sparse: a relying party may omit its display name, and a
 user may register the same site with several accounts. The planned desktop

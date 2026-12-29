@@ -104,9 +104,10 @@ sudo udevadm trigger
 
 | Area | State |
 |---|---|
-| Image header / partition overlap checks | Unit tested (`cargo test -p passkey-core`) |
+| Image header / MD5 / partition overlap checks | Unit tested (`cargo test -p passkey-core`) |
+| Update/restore safety plans and device mismatch | Unit tested with synthetic images, tables, and device info |
+| Tauri operation gate, job lifecycle, close guard | Unit tested; UI build + browser demo verified |
 | Release metadata and asset selection | Unit tested; live v8.4 lookup verified |
-| Tauri desktop shell and UI | Frontend build + browser demo verified |
 | Real CTAP2 device enumeration | Not hardware-verified in this repository |
 | Real DFU backup / flash / restore | Not hardware-verified in this repository |
 

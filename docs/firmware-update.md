@@ -55,11 +55,15 @@ The updater still validates this on every image:
 
 - ESP image magic `0xE9`
 - flash-size code in the image header
-- partition-table magic `0xAA50`
-- presence of a `part0` partition
+- partition-table magic `0xAA50` and its MD5 entry
+- unique, 4 KiB-aligned, non-overlapping partitions
+- presence of exactly one factory app partition at `0x20000`
+- presence of `part0`
 - image end does not overlap `part0`
 - image end stays inside the app partition
 - image fits the 4 MB target
+- the image is the same byte sequence whose SHA-256 the user confirmed
+- the live `part0` offset/size matches the image's `part0`
 
 If any check fails, the update is refused.
 
@@ -71,11 +75,13 @@ If any check fails, the update is refused.
 4. Show the SHA-256 and the partition layout.
 5. Ask the user to enter DFU mode.
 6. Poll for an ESP32-S3 USB Serial/JTAG port (`303A:1001`).
-7. Read the live partition table and locate `part0`.
-8. Back up `part0` to the application data directory with a JSON sidecar.
-9. Write the merged image at `0x0` with `espflash`.
-10. Wait for the HID device to re-enumerate.
-11. Compare the new firmware version reported by `authenticatorGetInfo`.
+7. Open one `DfuSession`; read security state and the live partition table.
+8. Parse and MD5-verify the live table; locate `part0`.
+9. Build `plan_update`; refuse if the image app/part0 layout is incompatible.
+10. Back up live `part0` to the application data directory with a JSON sidecar.
+11. Write the exact validated bytes at `0x0` with espflash read-back verify.
+12. Reset, wait for the HID device to re-enumerate.
+13. Compare the new firmware version reported by `authenticatorGetInfo`.
 
 Whole-flash erase is not part of the normal flow. A destructive reinstall is a
 separate, explicitly confirmed action.
@@ -87,14 +93,13 @@ update rules:
 
 - **Secure Boot enabled**: the ROM verifies the application signature against a
   key digest burned into eFuse. An official pico-fido image is not signed with
-  the user's key, so it will not boot. The updater must refuse or require an
-  explicit override and a correctly signed image.
+  the user's key, so it will not boot. The updater refuses the write.
 - **Flash Encryption enabled**: writing plaintext through the ROM bootloader may
   not produce a bootable image depending on the provisioning mode. The updater
-  must detect the state and warn rather than silently writing.
+  refuses the write.
 
-The first implementation reads and displays this state. It does not attempt to
-provision or re-key a device.
+The app reads and displays this state; it does not provision or re-key a device.
+There is no “override” switch in the UI.
 
 ## Backups
 
@@ -113,10 +118,16 @@ backups/part0-YYYYMMDD-HHMMSS-<sha256-prefix>.json
 ```
 
 The JSON sidecar records the offset, size, SHA-256, creation time, device serial
-(if known), and firmware version. Files are created with `0600` permissions.
+(if known), and firmware version. Files are reserved with `create_new` and
+created with `0600` permissions; metadata is written only after the data file is
+complete. The serial/version come from the last FIDO `GetInfo` result, because a
+device in DFU mode has no CTAP interface.
 
 A backup is not a portable key export. It is a device-bound credential partition
-snapshot; restoring it on another board is not supported.
+snapshot; restoring it on another board is not supported. Restore verifies the
+backup size/SHA-256, requires the live `part0` offset and size to match the
+sidecar, and rejects a serial mismatch when both sides are known. A safety
+backup is taken first, and the written range is read back and hashed.
 
 ## Future work (not in scope)
 
