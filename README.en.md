@@ -77,6 +77,15 @@ sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
 
+With the AppImage, install the desktop entry first. Wayland needs the `.desktop`
+file to show the app icon in the taskbar:
+
+```bash
+./scripts/install-appimage.sh ./S3.Passkey.Manager_0.1.0_amd64.AppImage
+```
+
+The deb and rpm packages already install the entry and icon.
+
 Preview the UI only, with demo data and no device access:
 
 ```bash
@@ -130,6 +139,7 @@ downloaded as a separate artifact and is not linked into this application.
 ├── src/                     # React UI
 ├── docs/                    # architecture, firmware update, inventory, releasing
 ├── assets/                  # brand source image and attribution
+├── scripts/                 # AppImage desktop integration
 └── udev/                    # Linux device permissions
 ```
 

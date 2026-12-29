@@ -68,6 +68,14 @@ sudo udevadm control --reload-rules
 sudo udevadm trigger
 ```
 
+使用 AppImage 时先安装桌面入口；Wayland 下没有 `.desktop` 文件，任务栏只会显示通用图标：
+
+```bash
+./scripts/install-appimage.sh ./S3.Passkey.Manager_0.1.0_amd64.AppImage
+```
+
+deb/rpm 包已经包含桌面入口和图标，不需要这一步。
+
 只跑 UI 预览（演示数据，不访问设备）：
 
 ```bash
@@ -115,6 +123,7 @@ npm run dev        # http://127.0.0.1:1420
 ├── src/                     # React UI
 ├── docs/                    # 架构、固件更新、凭据清单、发布
 ├── assets/                  # 品牌源图和署名
+├── scripts/                 # AppImage 桌面集成
 └── udev/                    # Linux 设备权限
 ```
 
