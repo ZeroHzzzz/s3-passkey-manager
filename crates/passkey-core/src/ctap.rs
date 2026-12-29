@@ -6,10 +6,11 @@ use ctap_hid_fido2::public_key::PublicKeyType;
 use ctap_hid_fido2::{get_fidokey_devices, Cfg, FidoKeyHid, FidoKeyHidFactory, HidInfo, HidParam};
 use thiserror::Error;
 
-use crate::types::{DeviceInfo, PasskeyCredential};
+use crate::profile::BOARD;
+use crate::types::{DeviceInfo, FidoDevice, PasskeyCredential};
 
-const PICOKEY_VID: u16 = 0xfeff;
-const PICOKEY_PID: u16 = 0xfcfd;
+const MAX_PIN_BYTES: usize = 63;
+const MIN_PIN_CHARS: usize = 4;
 
 #[derive(Debug, Error)]
 pub enum CtapError {
@@ -17,13 +18,66 @@ pub enum CtapError {
     NoDevice,
     #[error("multiple FIDO HID devices found; disconnect the others or select one")]
     MultipleDevices,
+    #[error("PIN must be at least 4 characters and at most 63 UTF-8 bytes")]
+    PinLength,
+    #[error("PIN policy violation")]
+    PinPolicyViolation,
+    #[error("PIN authentication is temporarily blocked; reconnect the key")]
+    PinAuthBlocked,
+    #[error("PIN is blocked; reset the authenticator")]
+    PinBlocked,
+    #[error("PIN authentication failed")]
+    PinAuthInvalid,
+    #[error("PIN is invalid")]
+    PinInvalid,
+    #[error("PIN is not set")]
+    PinNotSet,
+    #[error("no resident credentials")]
+    NoCredentials,
+    #[error("credential management is not supported by this authenticator")]
+    CredentialManagementUnsupported,
     #[error("FIDO operation failed: {0}")]
     Operation(String),
+}
+
+impl CtapError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            CtapError::NoDevice => "no_fido_device",
+            CtapError::MultipleDevices => "multiple_fido_devices",
+            CtapError::PinLength => "pin_length",
+            CtapError::PinPolicyViolation => "pin_policy",
+            CtapError::PinAuthBlocked => "pin_auth_blocked",
+            CtapError::PinBlocked => "pin_blocked",
+            CtapError::PinAuthInvalid => "pin_auth_invalid",
+            CtapError::PinInvalid => "pin_invalid",
+            CtapError::PinNotSet => "pin_not_set",
+            CtapError::NoCredentials => "no_credentials",
+            CtapError::CredentialManagementUnsupported => "credential_management_unsupported",
+            CtapError::Operation(_) => "fido_operation_failed",
+        }
+    }
 }
 
 pub struct CtapService;
 
 impl CtapService {
+    /// Cheap discovery for presence polling: enumerate HID devices without
+    /// opening a CTAP session.
+    pub fn list_devices() -> Result<Vec<FidoDevice>, CtapError> {
+        Ok(get_fidokey_devices()
+            .into_iter()
+            .filter(is_target)
+            .map(|device| FidoDevice {
+                path: path_of(&device),
+                product: non_empty(&device.product_string),
+                serial: serial_of(&device),
+                vid: device.vid,
+                pid: device.pid,
+            })
+            .collect())
+    }
+
     pub fn device_info() -> Result<Option<DeviceInfo>, CtapError> {
         let devices = get_fidokey_devices();
         if devices.is_empty() {
@@ -31,9 +85,7 @@ impl CtapService {
         }
         let device_info = choose_device(&devices, None)?;
         let key = open_device(device_info)?;
-        let info = key
-            .get_info()
-            .map_err(|error| CtapError::Operation(error.to_string()))?;
+        let info = key.get_info().map_err(map_operation)?;
         let pin_retries = key
             .get_pin_retries()
             .ok()
@@ -67,23 +119,28 @@ impl CtapService {
         validate_new_pin(pin)?;
         open_default_device()?
             .set_new_pin(pin)
-            .map_err(|error| CtapError::Operation(error.to_string()))
+            .map_err(map_operation)
     }
 
     pub fn change_pin(current_pin: &str, new_pin: &str) -> Result<(), CtapError> {
         validate_new_pin(new_pin)?;
         open_default_device()?
             .change_pin(current_pin, new_pin)
-            .map_err(|error| CtapError::Operation(error.to_string()))
+            .map_err(map_operation)
     }
 
     pub fn list_credentials(pin: &str) -> Result<Vec<PasskeyCredential>, CtapError> {
+        if pin.len() > MAX_PIN_BYTES {
+            return Err(CtapError::PinLength);
+        }
         let key = open_default_device()?;
 
         let relying_parties = match key.credential_management_enumerate_rps(Some(pin)) {
             Ok(value) => value,
-            Err(error) if error.to_string().contains("NO_CREDENTIALS") => return Ok(Vec::new()),
-            Err(error) => return Err(CtapError::Operation(error.to_string())),
+            Err(error) => match map_operation(error) {
+                CtapError::NoCredentials => return Ok(Vec::new()),
+                other => return Err(other),
+            },
         };
 
         let mut credentials = Vec::new();
@@ -94,8 +151,10 @@ impl CtapService {
                 .credential_management_enumerate_credentials(Some(pin), &relying_party.rpid_hash)
             {
                 Ok(value) => value,
-                Err(error) if error.to_string().contains("NO_CREDENTIALS") => continue,
-                Err(error) => return Err(CtapError::Operation(error.to_string())),
+                Err(error) => match map_operation(error) {
+                    CtapError::NoCredentials => continue,
+                    other => return Err(other),
+                },
             };
             for credential in entries {
                 let user = credential.public_key_credential_user_entity;
@@ -109,12 +168,6 @@ impl CtapService {
                     user_display_name: non_empty(&user.display_name),
                     algorithm: algorithm_name(&credential.public_key.key_type),
                     cred_protect: cred_protect_value(credential.cred_protect),
-                    resident: true,
-                    imported: false,
-                    first_seen: None,
-                    last_seen: None,
-                    note: None,
-                    tags: Vec::new(),
                 });
             }
         }
@@ -122,14 +175,38 @@ impl CtapService {
     }
 }
 
-fn validate_new_pin(pin: &str) -> Result<(), CtapError> {
-    let length = pin.chars().count();
-    if (4..=63).contains(&length) {
-        Ok(())
+pub fn validate_new_pin(pin: &str) -> Result<(), CtapError> {
+    let chars = pin.chars().count();
+    let bytes = pin.len();
+    if chars < MIN_PIN_CHARS || bytes > MAX_PIN_BYTES {
+        return Err(CtapError::PinLength);
+    }
+    Ok(())
+}
+
+fn map_operation(error: impl std::fmt::Display) -> CtapError {
+    let message = error.to_string();
+    let upper = message.to_ascii_uppercase();
+    if upper.contains("0X2E") || upper.contains("NO_CREDENTIALS") {
+        CtapError::NoCredentials
+    } else if upper.contains("PIN_AUTH_BLOCKED") {
+        CtapError::PinAuthBlocked
+    } else if upper.contains("PIN_BLOCKED") {
+        CtapError::PinBlocked
+    } else if upper.contains("PIN_AUTH_INVALID") {
+        CtapError::PinAuthInvalid
+    } else if upper.contains("PIN_INVALID") {
+        CtapError::PinInvalid
+    } else if upper.contains("PIN_NOT_SET") {
+        CtapError::PinNotSet
+    } else if upper.contains("PIN_POLICY_VIOLATION") {
+        CtapError::PinPolicyViolation
+    } else if upper.contains("PIN IS LONGER THAN") || upper.contains("PIN LENGTH") {
+        CtapError::PinLength
+    } else if upper.contains("PERMISSION") && upper.contains("CM") {
+        CtapError::CredentialManagementUnsupported
     } else {
-        Err(CtapError::Operation(format!(
-            "PIN length must be between 4 and 63 characters, got {length}"
-        )))
+        CtapError::Operation(message)
     }
 }
 
@@ -149,7 +226,7 @@ fn open_device(info: &HidInfo) -> Result<FidoKeyHid, CtapError> {
     // path with the `cm` permission.
     cfg.use_pre_credential_management = false;
     FidoKeyHidFactory::create_by_params(std::slice::from_ref(&info.param), &cfg)
-        .map_err(|error| CtapError::Operation(error.to_string()))
+        .map_err(map_operation)
 }
 
 fn choose_device<'a>(
@@ -162,17 +239,21 @@ fn choose_device<'a>(
             .find(|device| path_of(device) == path)
             .ok_or(CtapError::NoDevice);
     }
-    let picokeys: Vec<&HidInfo> = devices.iter().filter(|device| is_picokey(device)).collect();
-    if picokeys.len() == 1 {
-        return Ok(picokeys[0]);
+    let targets: Vec<&HidInfo> = devices.iter().filter(|device| is_target(device)).collect();
+    if targets.len() == 1 {
+        return Ok(targets[0]);
     }
-    if picokeys.len() > 1 {
+    if targets.len() > 1 {
         return Err(CtapError::MultipleDevices);
     }
     if devices.len() == 1 {
         return Ok(&devices[0]);
     }
     Err(CtapError::MultipleDevices)
+}
+
+fn is_target(info: &HidInfo) -> bool {
+    BOARD.is_fido(info.vid, info.pid) || info.product_string.to_lowercase().contains("pico")
 }
 
 fn path_of(info: &HidInfo) -> String {
@@ -188,11 +269,6 @@ fn serial_of(info: &HidInfo) -> Option<String> {
         .find_map(|token| token.strip_prefix("serial_number="))
         .map(ToOwned::to_owned)
         .filter(|serial| !serial.is_empty())
-}
-
-fn is_picokey(info: &HidInfo) -> bool {
-    (info.vid, info.pid) == (PICOKEY_VID, PICOKEY_PID)
-        || info.product_string.to_lowercase().contains("pico")
 }
 
 fn non_empty(value: &str) -> Option<String> {
@@ -253,16 +329,16 @@ mod tests {
     }
 
     #[test]
-    fn counts_unicode_characters_not_bytes() {
+    fn limits_pin_bytes_not_only_characters() {
         assert!(validate_new_pin(&"密".repeat(4)).is_ok());
         assert!(validate_new_pin(&"密".repeat(3)).is_err());
+        assert!(validate_new_pin(&"密".repeat(22)).is_err());
+        assert!(validate_new_pin(&"密".repeat(21)).is_ok());
     }
 
     #[test]
     fn rejects_pins_outside_the_policy() {
-        let short = validate_new_pin("123").unwrap_err().to_string();
-        let long = validate_new_pin(&"a".repeat(64)).unwrap_err().to_string();
-        assert!(short.contains("4 and 63"));
-        assert!(long.contains("4 and 63"));
+        assert!(validate_new_pin("123").is_err());
+        assert!(validate_new_pin(&"a".repeat(64)).is_err());
     }
 }

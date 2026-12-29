@@ -1,15 +1,19 @@
-use std::fs;
+use std::fs::{self, File, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use chrono::{SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::flash;
+use crate::flash::{DfuSession, FlashError};
 use crate::image::parse_partition_table;
-use crate::types::{BackupInfo, DeviceInfo};
+use crate::plan::{plan_restore, SafetyError};
+use crate::profile::BOARD;
+use crate::types::{BackupInfo, DeviceInfo, PartitionInfo};
 
-use super::{flash_is_blank, private_dir, private_file, read_preferences, FirmwareService};
+use super::{private_dir, private_file, FirmwareService};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -21,35 +25,64 @@ struct BackupMetadata {
     sha256: String,
     device_serial: Option<String>,
     firmware_version: Option<String>,
-    source: String,
 }
 
 impl FirmwareService {
+    pub fn read_live_layout(
+        &self,
+        session: &mut DfuSession,
+    ) -> Result<Option<Vec<PartitionInfo>>, crate::CoreError> {
+        let table = session.read(
+            BOARD.partition_table_offset,
+            BOARD.partition_table_sector_size,
+        )?;
+        if table.iter().all(|byte| *byte == 0xFF) {
+            return Ok(None);
+        }
+        Ok(Some(parse_partition_table(&table)?))
+    }
+
     pub fn backup(
         &self,
         port: &str,
         before: Option<&DeviceInfo>,
         target: Option<&Path>,
     ) -> Result<BackupInfo, crate::CoreError> {
-        if flash_is_blank(port)? {
-            return Err(flash::FlashError::Other(
-                "device flash is blank; there is no part0 to back up".into(),
-            )
-            .into());
-        }
-        let table = flash::read_flash_range(port, 0x8000, 0x1000)?;
-        let partitions = parse_partition_table(&table)?;
-        let part0 = partitions
+        let mut session =
+            DfuSession::open(port, espflash::connection::ResetAfterOperation::NoReset)?;
+        let layout = self.read_live_layout(&mut session)?.ok_or_else(|| {
+            FlashError::Other("device flash is blank; there is no part0 to back up".into())
+        })?;
+        self.backup_with_layout(&mut session, before, target, &layout)
+    }
+
+    pub fn backup_with_layout(
+        &self,
+        session: &mut DfuSession,
+        before: Option<&DeviceInfo>,
+        target: Option<&Path>,
+        layout: &[PartitionInfo],
+    ) -> Result<BackupInfo, crate::CoreError> {
+        let part0 = layout
             .iter()
-            .find(|part| part.name == "part0")
+            .find(|part| part.name == BOARD.credential_partition)
             .ok_or_else(|| {
-                flash::FlashError::Other(
+                FlashError::Other(
                     "live partition table has no part0; refusing to guess a backup range".into(),
                 )
             })?;
-        let data = flash::read_flash_range(port, part0.offset, part0.size)?;
+        if part0.end() > u64::from(BOARD.flash_size) {
+            return Err(SafetyError::PartitionTableInvalid(format!(
+                "live part0 ends at 0x{:x}, beyond the {}-byte flash",
+                part0.end(),
+                BOARD.flash_size
+            ))
+            .into());
+        }
+
+        let data = session.read(part0.offset, part0.size)?;
         if data.len() as u32 != part0.size {
-            return Err(flash::FlashError::Other(format!(
+            return Err(FlashError::Other(format!(
                 "part0 read size mismatch: expected {}, got {}",
                 part0.size,
                 data.len()
@@ -59,40 +92,32 @@ impl FirmwareService {
         let sha256 = hex::encode(Sha256::digest(&data));
         let created_at = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
 
-        let explicit_target = target.is_some();
-        let backup_path = match target {
+        let (backup_path, mut file) = match target {
             Some(path) => {
-                if path.exists() {
-                    return Err(flash::FlashError::Other(format!(
-                        "backup file already exists: {}",
-                        path.display()
-                    ))
-                    .into());
-                }
                 if let Some(parent) = path.parent() {
                     fs::create_dir_all(parent)?;
                 }
-                path.to_path_buf()
+                let file = create_new_file(path)?;
+                (path.to_path_buf(), file)
             }
             None => {
                 let backup_dir = self.backup_dir();
                 fs::create_dir_all(&backup_dir)?;
-                if backup_dir == self.data_dir.join("backups") {
+                if backup_dir == self.data_dir().join("backups") {
                     private_dir(&backup_dir)?;
                 }
-                unique_backup_path(&backup_dir, &sha256)
+                create_unique_backup(&backup_dir, &sha256)?
             }
         };
+        file.write_all(&data)?;
+        file.sync_all()?;
+        drop(file);
+        private_file(&backup_path)?;
+
         let id = backup_path
             .file_stem()
             .map(|stem| stem.to_string_lossy().into_owned())
             .unwrap_or_else(|| "part0".to_string());
-        if explicit_target {
-            self.remember_external_backup(&backup_path)?;
-        }
-        fs::write(&backup_path, &data)?;
-        private_file(&backup_path)?;
-
         let metadata = BackupMetadata {
             id: id.clone(),
             created_at: created_at.clone(),
@@ -101,11 +126,17 @@ impl FirmwareService {
             sha256: sha256.clone(),
             device_serial: before.and_then(|device| device.serial.clone()),
             firmware_version: before.map(|device| device.firmware_version.clone()),
-            source: "part0".to_string(),
         };
-        let metadata_path = PathBuf::from(format!("{}.json", backup_path.display()));
-        fs::write(&metadata_path, serde_json::to_vec_pretty(&metadata)?)?;
+        let metadata_path = sidecar_path(&backup_path);
+        let mut metadata_file = create_new_file(&metadata_path)?;
+        metadata_file.write_all(&serde_json::to_vec_pretty(&metadata)?)?;
+        metadata_file.sync_all()?;
+        drop(metadata_file);
         private_file(&metadata_path)?;
+
+        if target.is_some() {
+            self.remember_external_backup(&backup_path)?;
+        }
 
         Ok(BackupInfo {
             id,
@@ -129,12 +160,14 @@ impl FirmwareService {
                 }
             }
         }
-        for path in read_preferences(&self.data_dir).external_backups {
-            let sidecar = PathBuf::from(format!("{}.json", path.display()));
+        let external = self.external_backups();
+        for path in &external {
+            let sidecar = sidecar_path(path);
             if sidecar.is_file() {
                 sidecars.push(sidecar);
             }
         }
+        self.prune_external_backups(|path| path.is_file() && sidecar_path(path).is_file())?;
 
         let mut backups = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -151,40 +184,83 @@ impl FirmwareService {
     }
 
     pub fn get_backup(&self, reference: &str) -> Result<BackupInfo, crate::CoreError> {
-        self.list_backups()?
-            .into_iter()
-            .find(|backup| backup.path == reference || backup.id == reference)
-            .ok_or_else(|| {
-                flash::FlashError::Other(format!("backup not found: {reference}")).into()
-            })
+        let backups = self.list_backups()?;
+        if let Some(backup) = backups.iter().find(|backup| backup.path == reference) {
+            return Ok(backup.clone());
+        }
+        let matches: Vec<&BackupInfo> = backups
+            .iter()
+            .filter(|backup| backup.id == reference)
+            .collect();
+        match matches.as_slice() {
+            [backup] => Ok((*backup).clone()),
+            [] => Err(FlashError::Other(format!("backup not found: {reference}")).into()),
+            _ => Err(FlashError::Other(format!(
+                "backup id is ambiguous; use the full path: {reference}"
+            ))
+            .into()),
+        }
     }
 
-    fn verify_backup(&self, backup: &BackupInfo) -> Result<Vec<u8>, crate::CoreError> {
-        let data = fs::read(&backup.path)?;
-        if data.len() as u32 != backup.size {
-            return Err(flash::FlashError::Other(format!(
-                "backup size mismatch for {}",
-                backup.path
-            ))
-            .into());
-        }
-        if hex::encode(Sha256::digest(&data)) != backup.sha256 {
-            return Err(flash::FlashError::Other(format!(
-                "backup sha256 mismatch for {}",
-                backup.path
-            ))
-            .into());
-        }
-        Ok(data)
-    }
-
-    pub fn restore(&self, id: &str, port: &str) -> Result<Option<BackupInfo>, crate::CoreError> {
+    pub fn restore(
+        &self,
+        id: &str,
+        port: &str,
+        live_device: Option<&DeviceInfo>,
+    ) -> Result<Option<BackupInfo>, crate::CoreError> {
         let backup = self.get_backup(id)?;
-        let data = self.verify_backup(&backup)?;
-        let safety = self.backup(port, None, None)?;
-        flash::write_range(port, backup.offset, &data)?;
+        let data: Arc<[u8]> = fs::read(&backup.path)?.into();
+        let mut session =
+            DfuSession::open(port, espflash::connection::ResetAfterOperation::NoReset)?;
+        let layout = self
+            .read_live_layout(&mut session)?
+            .ok_or(SafetyError::LiveLayoutMissing)?;
+        let plan = plan_restore(backup, data, &layout, live_device, &BOARD)?;
+        let safety = self.backup_with_layout(&mut session, live_device, None, &layout)?;
+        session.write(plan.live_offset, &plan.data)?;
+        let readback = session.read(plan.live_offset, plan.live_size)?;
+        if hex::encode(Sha256::digest(&readback)) != plan.backup.sha256 {
+            return Err(SafetyError::RestoreReadbackMismatch.into());
+        }
+        session.reset_to_flash()?;
         Ok(Some(safety))
     }
+}
+
+fn create_new_file(path: &Path) -> Result<File, crate::CoreError> {
+    let file = OpenOptions::new().write(true).create_new(true).open(path)?;
+    private_file(path)?;
+    Ok(file)
+}
+
+fn create_unique_backup(dir: &Path, sha256: &str) -> Result<(PathBuf, File), crate::CoreError> {
+    let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+    let base = format!("part0-{stamp}-{}", &sha256[..8]);
+    let mut index = 1;
+    loop {
+        let name = if index == 1 {
+            format!("{base}.bin")
+        } else {
+            format!("{base}-{index}.bin")
+        };
+        let path = dir.join(name);
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(file) => {
+                private_file(&path)?;
+                return Ok((path, file));
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                index += 1;
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
+
+fn sidecar_path(path: &Path) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".json");
+    PathBuf::from(name)
 }
 
 fn backup_from_sidecar(sidecar: &Path) -> Option<BackupInfo> {
@@ -193,17 +269,12 @@ fn backup_from_sidecar(sidecar: &Path) -> Option<BackupInfo> {
     let name = sidecar.file_name()?.to_str()?;
     let data_name = name.strip_suffix(".json")?;
     let data_path = sidecar.with_file_name(data_name);
-    let legacy_path = sidecar.with_extension("bin");
-    let backup_path = if data_path.is_file() {
-        data_path
-    } else if legacy_path.is_file() {
-        legacy_path
-    } else {
+    if !data_path.is_file() {
         return None;
-    };
+    }
     Some(BackupInfo {
         id: metadata.id,
-        path: backup_path.to_string_lossy().to_string(),
+        path: data_path.to_string_lossy().to_string(),
         offset: metadata.offset,
         size: metadata.size,
         sha256: metadata.sha256,
@@ -211,18 +282,6 @@ fn backup_from_sidecar(sidecar: &Path) -> Option<BackupInfo> {
         device_serial: metadata.device_serial,
         firmware_version: metadata.firmware_version,
     })
-}
-
-fn unique_backup_path(dir: &Path, sha256: &str) -> PathBuf {
-    let stamp = Utc::now().format("%Y%m%d-%H%M%S");
-    let base = format!("part0-{stamp}-{}", &sha256[..8]);
-    let mut path = dir.join(format!("{base}.bin"));
-    let mut index = 1;
-    while path.exists() {
-        path = dir.join(format!("{base}-{index}.bin"));
-        index += 1;
-    }
-    path
 }
 
 #[cfg(test)]
@@ -245,10 +304,9 @@ mod tests {
             sha256: "00".to_string(),
             device_serial: None,
             firmware_version: None,
-            source: "part0".to_string(),
         };
         fs::write(
-            PathBuf::from(format!("{}.json", data_path.display())),
+            sidecar_path(&data_path),
             serde_json::to_vec(&metadata).unwrap(),
         )
         .unwrap();
@@ -298,16 +356,23 @@ mod tests {
         assert_eq!(service.list_backups().unwrap().len(), 2);
         let resolved = service.get_backup(&second.to_string_lossy()).unwrap();
         assert_eq!(resolved.path, second.to_string_lossy());
+        assert!(service.get_backup("same").is_err());
     }
 
     #[test]
     fn unique_backup_path_never_overwrites() {
         let temp = tempfile::tempdir().unwrap();
-        let first = unique_backup_path(temp.path(), "abcdef0123456789");
-        fs::write(&first, b"one").unwrap();
-
-        let second = unique_backup_path(temp.path(), "abcdef0123456789");
+        let (first, file) = create_unique_backup(temp.path(), "abcdef0123456789").unwrap();
+        drop(file);
+        let (second, file) = create_unique_backup(temp.path(), "abcdef0123456789").unwrap();
+        drop(file);
         assert_ne!(first, second);
-        assert!(!second.exists());
+        assert!(first.exists());
+    }
+
+    #[test]
+    fn sidecar_path_appends_json_without_losing_unicode() {
+        let path = Path::new("/tmp/备份 文件.bin");
+        assert_eq!(sidecar_path(path), Path::new("/tmp/备份 文件.bin.json"));
     }
 }

@@ -23,6 +23,16 @@ pub struct DeviceInfo {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FidoDevice {
+    pub path: String,
+    pub product: Option<String>,
+    pub serial: Option<String>,
+    pub vid: u16,
+    pub pid: u16,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PasskeyCredential {
     pub credential_id: String,
     pub rp_id: String,
@@ -32,12 +42,6 @@ pub struct PasskeyCredential {
     pub user_display_name: Option<String>,
     pub algorithm: Option<String>,
     pub cred_protect: Option<u32>,
-    pub resident: bool,
-    pub imported: bool,
-    pub first_seen: Option<String>,
-    pub last_seen: Option<String>,
-    pub note: Option<String>,
-    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,15 +50,17 @@ pub struct ReleaseAsset {
     pub name: String,
     pub url: String,
     pub size: u64,
+    #[serde(default)]
+    pub digest: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReleaseInfo {
     pub tag: String,
-    pub name: String,
+    pub name: Option<String>,
     pub html_url: String,
-    pub body: String,
+    pub body: Option<String>,
     pub published_at: String,
     pub asset: ReleaseAsset,
 }

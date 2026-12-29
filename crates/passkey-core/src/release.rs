@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use reqwest::Client;
@@ -9,6 +10,7 @@ use crate::types::{ReleaseAsset, ReleaseInfo};
 
 const DEFAULT_API: &str = "https://api.github.com/repos/polhenarejos/pico-fido/releases/latest";
 const USER_AGENT: &str = "s3-passkey-manager/0.1";
+const MAX_DOWNLOAD_SIZE: u64 = crate::image::MAX_IMAGE_SIZE;
 
 #[derive(Debug, Error)]
 pub enum ReleaseError {
@@ -24,12 +26,24 @@ pub enum ReleaseError {
     Io(#[from] std::io::Error),
 }
 
+impl ReleaseError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            ReleaseError::Http(_) => "release_network",
+            ReleaseError::Status(_) => "release_http_status",
+            ReleaseError::Forbidden => "release_forbidden",
+            ReleaseError::Invalid(_) => "release_invalid",
+            ReleaseError::Io(_) => "release_io",
+        }
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct GitHubRelease {
     tag_name: String,
-    name: String,
+    name: Option<String>,
     html_url: String,
-    body: String,
+    body: Option<String>,
     published_at: String,
     assets: Vec<GitHubAsset>,
 }
@@ -39,6 +53,7 @@ struct GitHubAsset {
     name: String,
     browser_download_url: String,
     size: u64,
+    digest: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -46,8 +61,6 @@ pub struct DownloadedFirmware {
     pub path: PathBuf,
     pub sha256: String,
     pub size: u64,
-    pub tag: String,
-    pub source_url: String,
 }
 
 pub struct ReleaseClient {
@@ -65,12 +78,6 @@ impl ReleaseClient {
             client,
             api_url: DEFAULT_API.to_string(),
         })
-    }
-
-    pub fn with_api_url(api_url: impl Into<String>) -> Result<Self, ReleaseError> {
-        let mut client = Self::new()?;
-        client.api_url = api_url.into();
-        Ok(client)
     }
 
     pub async fn latest(&self) -> Result<ReleaseInfo, ReleaseError> {
@@ -99,6 +106,7 @@ impl ReleaseClient {
                 name: asset.name.clone(),
                 url: asset.browser_download_url.clone(),
                 size: asset.size,
+                digest: asset.digest.clone(),
             },
         })
     }
@@ -125,6 +133,11 @@ impl ReleaseClient {
             return Err(ReleaseError::Status(response.status().as_u16()));
         }
         let bytes = response.bytes().await?;
+        if bytes.len() as u64 > MAX_DOWNLOAD_SIZE {
+            return Err(ReleaseError::Invalid(
+                "firmware download exceeds the size limit".into(),
+            ));
+        }
         if asset.size != 0 && bytes.len() as u64 != asset.size {
             return Err(ReleaseError::Invalid(format!(
                 "firmware size mismatch: expected {}, got {}",
@@ -135,13 +148,30 @@ impl ReleaseClient {
         if bytes.is_empty() {
             return Err(ReleaseError::Invalid("firmware download is empty".into()));
         }
-        std::fs::write(&target, &bytes)?;
+        let sha256 = hex::encode(Sha256::digest(&bytes));
+        if let Some(digest) = &asset.digest {
+            let expected = digest.strip_prefix("sha256:").ok_or_else(|| {
+                ReleaseError::Invalid(format!("unsupported asset digest: {digest}"))
+            })?;
+            if !expected.eq_ignore_ascii_case(&sha256) {
+                return Err(ReleaseError::Invalid(
+                    "firmware digest does not match the release metadata".into(),
+                ));
+            }
+        }
+
+        // A temporary file plus rename prevents a killed download from leaving
+        // a truncated file that a later inspect command might trust.
+        let mut temp = tempfile::NamedTempFile::new_in(directory)?;
+        temp.write_all(&bytes)?;
+        temp.as_file().sync_all()?;
+        temp.persist(&target)
+            .map_err(|error| ReleaseError::Io(error.error))?;
+
         Ok(DownloadedFirmware {
             path: target,
-            sha256: hex::encode(Sha256::digest(&bytes)),
+            sha256,
             size: bytes.len() as u64,
-            tag: release_tag_from_name(file_name),
-            source_url: asset.url.clone(),
         })
     }
 }
@@ -157,36 +187,9 @@ fn pick_esp32s3_asset(assets: &[GitHubAsset]) -> Option<&GitHubAsset> {
     assets.iter().find(|asset| is_esp32s3_asset(&asset.name))
 }
 
-pub fn release_tag_from_name(name: &str) -> String {
-    Path::new(name)
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .and_then(|stem| stem.rsplit(['-', '_']).next())
-        .unwrap_or("unknown")
-        .to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn extracts_the_version_from_both_asset_naming_schemes() {
-        assert_eq!(release_tag_from_name("pico_fido_esp32-s3_8.0.bin"), "8.0");
-        assert_eq!(release_tag_from_name("pico_fido_esp32s3-8.4.bin"), "8.4");
-    }
-
-    #[tokio::test]
-    #[ignore = "requires network access to api.github.com"]
-    async fn resolves_the_live_esp32s3_release() {
-        let client = ReleaseClient::new().expect("client");
-        let release = client.latest().await.expect("latest release");
-        assert!(
-            is_esp32s3_asset(&release.asset.name),
-            "live asset name: {}",
-            release.asset.name
-        );
-    }
 
     #[test]
     fn picks_only_the_esp32s3_asset() {
@@ -195,19 +198,33 @@ mod tests {
                 name: "pico_fido_esp32s2-8.4.bin".into(),
                 browser_download_url: "s2".into(),
                 size: 1,
+                digest: None,
             },
             GitHubAsset {
                 name: "pico_fido_esp32s3-8.4.bin".into(),
                 browser_download_url: "s3".into(),
                 size: 2,
+                digest: None,
             },
             GitHubAsset {
                 name: "pico_fido_esp32-s3_8.0.bin".into(),
                 browser_download_url: "old".into(),
                 size: 3,
+                digest: None,
             },
         ];
         let picked = pick_esp32s3_asset(&assets).expect("asset");
         assert_eq!(picked.browser_download_url, "s3");
+    }
+
+    #[test]
+    fn ignores_non_bin_and_other_boards() {
+        let assets = vec![GitHubAsset {
+            name: "pico_fido_esp32s3-8.4.zip".into(),
+            browser_download_url: "zip".into(),
+            size: 1,
+            digest: None,
+        }];
+        assert!(pick_esp32s3_asset(&assets).is_none());
     }
 }
