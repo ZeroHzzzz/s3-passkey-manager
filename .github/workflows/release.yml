@@ -75,5 +75,5 @@ jobs:
             PIN state and resident credentials and are not encrypted. See
             `CHANGELOG.md` for details.
           releaseDraft: true
-          prerelease: true
+          prerelease: false
           args: ${{ matrix.args }}
