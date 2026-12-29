@@ -63,14 +63,17 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: "S3 Passkey Manager ${{ github.ref_name }}"
+          releaseName: "${{ github.ref_name }}"
           releaseBody: |
-            Unsigned alpha build of S3 Passkey Manager.
+            Alpha build. Unsigned: macOS is not notarized; Windows installers are not code-signed.
 
-            Read the README and docs/releasing.md before using firmware update or
-            backup features. macOS builds are not notarized; Windows installers are
-            not code-signed. Verify the attached artifacts and do not use a device
-            holding credentials you cannot lose for DFU testing.
+            - pico-fido firmware bootstrap and update on ESP32-S3
+            - Device info, PIN setup and change, read-only resident passkey inventory
+            - `part0` backup and restore with layout and serial checks
+
+            The device stays in DFU after a write; replug USB. `part0` backups contain
+            PIN state and resident credentials and are not encrypted. See
+            `CHANGELOG.md` for details.
           releaseDraft: true
           prerelease: true
           args: ${{ matrix.args }}
