@@ -66,6 +66,45 @@ The planner layer is the important boundary:
 - Plans carry the exact image bytes and SHA, so the file cannot change between
   confirmation, validation, and flashing.
 
+## Device states and PIN sessions
+
+The device exposes one of three mutually exclusive USB identities, which decide
+what the app can do:
+
+| Identity | VID:PID | Available operations |
+|---|---|---|
+| pico-fido running | `2e8a:10fe` FIDO HID | Read device info, enumerate resident credentials |
+| ROM download mode | `303a:1001` USB Serial/JTAG | Flash firmware, read/write `part0`, read security state |
+| Other serial port | any | Not the target device; show a hint |
+
+```mermaid
+stateDiagram-v2
+    [*] --> NoDevice
+    NoDevice --> ForeignSerial: non-target serial inserted
+    NoDevice --> Dfu: BOOT held while plugging in
+    NoDevice --> FidoNoPin: flashed board inserted
+    NoDevice --> FidoReady: board with PIN inserted
+    ForeignSerial --> NoDevice: unplug
+    Dfu --> FidoNoPin: firmware written and reset
+    FidoNoPin --> FidoReady: PIN set
+    FidoReady --> FidoLocked: PIN retries reach 0
+    FidoLocked --> FidoNoPin: CTAP reset (credentials erased)
+    FidoReady --> Dfu: physical BOOT + RESET
+    FidoNoPin --> Dfu: physical BOOT + RESET
+    FidoReady --> NoDevice: unplug
+```
+
+`FidoNoPin` (`clientPin: false` in GetInfo) is a normal state for a freshly
+flashed board, not an error. Access failures (permission, busy, multiple HID
+devices) are orthogonal and must not hide a discovered DFU or serial identity.
+
+The PIN is managed through `authenticatorClientPIN`: set once after flashing,
+then used to unlock or change it. Unlock creates an app-wide session, so switching
+pages does not ask again. The session locks on manual lock, idle timeout (1 / 5 /
+15 / 30 minutes, default 5, or disabled), window hide, device removal, PIN
+change, and process exit. The PIN exists only in memory and is never written to
+disk or logs.
+
 ### Safety invariants
 
 - The device is the only holder of private keys.
@@ -106,10 +145,11 @@ The planner layer is the important boundary:
 4. Obtain a PIN/UV token with `cm` permission and enumerate relying parties and
    discoverable credentials.
 
-## Current non-goals
+## Non-goals
 
-- Local labels/notes/tags/first-seen metadata are not implemented and are not
-  shown in the UI. Adding them requires a store keyed by credential ID with an
-  explicit `absent` state.
-- OTA, A/B partitions, Secure Boot provisioning, and private-key import are out
-  of scope.
+- Cloud sync, private-key or credential export, and non-resident credential
+  listing.
+- OTA / A/B partitions, Secure Boot or Flash Encryption provisioning, and eFuse
+  work.
+- Local labels, notes, tags, or first/last-seen metadata; the inventory shows
+  only what the device returns.

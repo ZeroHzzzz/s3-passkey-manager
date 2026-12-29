@@ -39,11 +39,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ESLint with React Hooks rules, wired into local checks and CI.
 - CI for formatting, clippy, Rust tests, frontend lint, frontend tests, and the frontend build.
 - Typed command errors with stable codes, and a single-device operation gate.
-- Hardware verification of CTAP enumeration, PIN unlock/change, resident inventory,
-  and session lock on a Pico Key 8.4 (2026-12-29).
-- Hardware verification of in-app DFU `part0` backup, update, restore with
-  write-back verification, serial-mismatch rejection, and a resident credential
-  surviving both update and restore (2026-12-29).
 
 ### Changed
 

@@ -12,27 +12,12 @@
 
 ![S3 Passkey Manager](docs/screenshot.webp)
 
-*截图来自真机验收；设备序列号已打码。*
-
 | 项目 | 说明 |
 |---|---|
 | 状态 | Alpha |
-| 目标硬件 | ESP32-S3 SuperMini，pico-fido 8.4 已验证 |
-| 桌面平台 | Linux 已验证；Windows / macOS 构建未签名 |
+| 目标硬件 | ESP32-S3 SuperMini（pico-fido 8.4） |
+| 桌面平台 | Linux、Windows、macOS；构建未签名 |
 | 许可 | MIT（宿主应用） |
-
-> **项目状态。** Tauri 应用、Rust core 和 UI 已实现，核心链路已在真机上验收。
->
-> - **空板启动**：擦除后的板子以 ROM USB Serial/JTAG（`303a:1001`）枚举；
->   官方 pico-fido 8.4 镜像写入 `0x0` 并校验哈希，随后以 FIDO HID
->   （`2e8a:10fe`）重新枚举。
-> - **CTAP**：设备枚举、应用内 PIN 解锁、通过 core 修改 PIN、resident 凭据
->   枚举、应用级会话锁定。
-> - **DFU**：part0 备份、官方镜像更新、带写回校验的恢复、序列号不匹配拒绝；
->   resident 凭据在更新和恢复后保持存在。
->
-> 写入后设备不会自动复位，应用会提示重新插拔。测试凭据已在验收后删除。
-> 当前仍是 alpha，尚未提供签名发布包。
 
 ## 特性
 
@@ -93,7 +78,8 @@ npm run dev        # http://127.0.0.1:1420
 
 固件更新是风险最高的部分，因此默认值偏保守：
 
-1. 只从 pico-fido 官方 GitHub release 下载，或使用用户选择的本地文件。
+1. 只写入 pico-fido 官方 GitHub release 的镜像或用户选择的本地文件；不修改、
+   不重新签名固件。
 2. 解析镜像头和分区表；镜像与 `part0` 重叠时立即中止。
 3. 写入前显示 SHA-256，并将确认的哈希绑定到实际写入的字节。
 4. 默认备份 `part0`，备份保存在本机，权限为 `0600`；空片跳过不存在的备份。
@@ -105,16 +91,6 @@ npm run dev        # http://127.0.0.1:1420
 
 > **备份是敏感文件。** `part0` 备份包含 PIN 状态和 resident 凭据，当前未加密。
 > 请按敏感文件保管，不要把它当作可移植的密钥导出。
-
-## 明确不做
-
-- 不修改、不 patch、不重新签名 pico-fido 固件。
-- 不导入或导出私钥；硬件 passkey 始终留在设备上。
-- 不显示非 resident（non-discoverable）凭据：FIDO2 不会在认证器上保存可枚举
-  的列表。
-- 不向云端同步任何数据。
-- 默认不擦除整片 flash。
-- 不配置 Secure Boot、Flash Encryption 或 eFuse 密钥。
 
 ## 技术栈
 
@@ -137,7 +113,7 @@ npm run dev        # http://127.0.0.1:1420
 ├── crates/passkey-core/     # CTAP、镜像、release、刷写和备份逻辑
 ├── src-tauri/               # Tauri 命令、任务和桌面二进制
 ├── src/                     # React UI
-├── docs/                    # 架构、固件更新、凭据清单、ADR、发布
+├── docs/                    # 架构、固件更新、凭据清单、发布
 ├── assets/                  # 品牌源图和署名
 └── udev/                    # Linux 设备权限
 ```
@@ -147,23 +123,6 @@ npm run dev        # http://127.0.0.1:1420
 通过 `OperationGate` 保证同一时间只有一个破坏性操作，并在任务进行中阻止关闭
 窗口。详见 [docs/architecture.md](docs/architecture.md)。
 
-## 验证状态
-
-| 区域 | 状态 |
-|---|---|
-| 镜像头 / MD5 / 分区重叠检查 | 单元测试（`cargo test -p passkey-core`） |
-| 更新/恢复安全计划和设备不匹配 | 使用合成镜像、分区表和设备信息做单元测试 |
-| Tauri 操作互斥、任务生命周期、关窗保护 | 单元测试；UI 构建 + 浏览器 demo 验证 |
-| Release 元数据和资产选择 | 单元测试；线上 v8.4 查询验证 |
-| 真实 CTAP2 枚举、PIN 解锁/修改、resident 清单、会话锁 | 已在 Pico Key 8.4 验证（2026-12-29） |
-| 真实 DFU 备份 / 刷写 / 恢复（core） | 已在 ESP32-S3 SuperMini + pico-fido 8.4 验证（2026-12-29） |
-| UI 固件更新/恢复对话框端到端 | 尚未完整真机点测 |
-
-硬件验收使用运行 pico-fido 8.4 的 ESP32-S3 SuperMini。设备报告
-`2e8a:10fe`、CTAP 2.0–2.3、`clientPin: true`、`credMgmt: true` 和
-`pinRetries: 8`。测试 resident 凭据通过 CTAP 创建、在应用中枚举，然后删除；
-没有使用真实账号凭据。
-
 ## 已知限制
 
 - 更新或恢复后设备不会自动退出 DFU；需要拔插 USB。应用会显示对应提示。
@@ -171,7 +130,6 @@ npm run dev        # http://127.0.0.1:1420
   保存，任何认证器都无法枚举。
 - macOS 构建未签名、未 notarize；Windows 安装包未签名。
 - Passkey 清单是只读的：可以列出和查看，但不能编辑或删除。
-- `part0` 备份包含 PIN 状态和 resident 凭据，文件未加密；请按敏感文件保管。
 
 ## 故障排查
 
@@ -184,14 +142,12 @@ npm run dev        # http://127.0.0.1:1420
 
 ## 文档
 
-- [English documentation](docs/en/README.md)
-- [产品使用逻辑（PM 视角）](docs/product-logic.md)
+- [English README](README.en.md)
 - [架构](docs/architecture.md)
 - [固件更新](docs/firmware-update.md)
 - [凭据清单](docs/passkey-inventory.md)
 - [平台支持](docs/platform-support.md)
 - [发布流程](docs/releasing.md)
-- [真机验收记录（2026-12-29）](docs/verification/2026-12-29.md)
 
 ## 参与贡献
 

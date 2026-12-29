@@ -68,8 +68,6 @@ fix: preserve part0 when flashing an update
 docs: explain the difference between resident and non-resident passkeys
 ```
 
-Do not use `feat:"msg"` with literal quotes; the quotes are not part of the convention.
-
 ## Branches
 
 Use a short, descriptive prefix:
@@ -77,7 +75,7 @@ Use a short, descriptive prefix:
 ```text
 feat/firmware-update
 fix/part0-overlap-check
-docs/threat-model
+docs/architecture
 ```
 
 Keep pull requests focused. One logical change per pull request is easier to review and revert.

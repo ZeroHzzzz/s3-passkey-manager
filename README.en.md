@@ -13,31 +13,12 @@ A native, cross-platform desktop manager for
 
 ![S3 Passkey Manager](docs/screenshot.webp)
 
-*Screenshot from the hardware verification run; the device serial number is redacted.*
-
 | Item | Detail |
 |---|---|
 | Status | Alpha |
-| Target hardware | ESP32-S3 SuperMini; verified with pico-fido 8.4 |
-| Desktop platforms | Linux verified; Windows / macOS builds are unsigned |
+| Target hardware | ESP32-S3 SuperMini (pico-fido 8.4) |
+| Desktop platforms | Linux, Windows, macOS; unsigned builds |
 | License | MIT (host application) |
-
-> **Project status.** The Tauri application, Rust core, and UI are implemented,
-> and the core paths have been verified on hardware.
->
-> - **Blank-board bring-up**: the erased board enumerates as ROM USB
->   Serial/JTAG (`303a:1001`); the official pico-fido 8.4 image is written at
->   `0x0` and hash-verified, then the device re-enumerates as FIDO HID
->   (`2e8a:10fe`).
-> - **CTAP**: device enumeration, in-app PIN unlock, PIN change through the
->   core, resident-credential enumeration, and app-wide session locking.
-> - **DFU**: part0 backup, official-image update, restore with write-back
->   verification, and serial-mismatch rejection; a resident credential survived
->   both update and restore.
->
-> The device does not auto-reset after a write; the app tells the user to
-> replug. Test credentials were removed after the run. This is still alpha and
-> no signed release package is available yet.
 
 ## Features
 
@@ -106,8 +87,8 @@ npm run dev        # http://127.0.0.1:1420
 
 Firmware updates are the risky part, so the defaults are conservative:
 
-1. Download only from the official pico-fido GitHub release, or use a file the
-   user selected.
+1. Write only an official pico-fido GitHub release image or a local file the
+   user selected; never modify or re-sign firmware.
 2. Parse the image header and partition table; abort if the image overlaps
    `part0`.
 3. Show the SHA-256 before writing and bind the confirmed hash to the bytes that
@@ -125,16 +106,6 @@ Firmware updates are the risky part, so the defaults are conservative:
 > **Backups are sensitive files.** `part0` backups contain PIN state and
 > resident credentials and are not encrypted. Treat them as sensitive files and
 > not as a portable key export.
-
-## What it deliberately does not do
-
-- Modify, patch, or re-sign pico-fido firmware.
-- Import or export private keys. Hardware passkeys stay on the device.
-- Show non-resident (non-discoverable) credentials: FIDO2 does not store an
-  enumerable list of them on the authenticator.
-- Sync anything to the cloud.
-- Erase the whole flash by default.
-- Provision Secure Boot, Flash Encryption, or eFuse keys.
 
 ## Stack
 
@@ -157,7 +128,7 @@ downloaded as a separate artifact and is not linked into this application.
 ├── crates/passkey-core/     # CTAP, image, release, flashing, and backup logic
 ├── src-tauri/               # Tauri commands, jobs, and desktop binary
 ├── src/                     # React UI
-├── docs/                    # architecture, firmware update, passkey inventory, ADR, releasing
+├── docs/                    # architecture, firmware update, inventory, releasing
 ├── assets/                  # brand source image and attribution
 └── udev/                    # Linux device permissions
 ```
@@ -167,23 +138,6 @@ Dangerous decisions live in pure planners in `crates/passkey-core`:
 command layer uses `OperationGate` to allow one destructive operation at a time
 and blocks closing the window while a job is active. See
 [docs/architecture.md](docs/architecture.md) for details.
-
-## Verification status
-
-| Area | State |
-|---|---|
-| Image header / MD5 / partition overlap checks | Unit tested (`cargo test -p passkey-core`) |
-| Update/restore safety plans and device mismatch | Unit tested with synthetic images, tables, and device info |
-| Tauri operation gate, job lifecycle, close guard | Unit tested; UI build + browser demo verified |
-| Release metadata and asset selection | Unit tested; live v8.4 lookup verified |
-| Real CTAP2 enumeration, PIN unlock/change, resident inventory, session lock | Verified on a Pico Key 8.4 (2026-12-29) |
-| Real DFU backup / flash / restore (core path) | Verified on an ESP32-S3 SuperMini with pico-fido 8.4 (2026-12-29) |
-| Firmware update/restore through the UI dialogs | Core verified; a full end-to-end UI run is still recommended |
-
-Hardware verification used an ESP32-S3 SuperMini running pico-fido 8.4. The
-device reported `2e8a:10fe`, CTAP 2.0–2.3, `clientPin: true`, `credMgmt: true`,
-and `pinRetries: 8`. Resident test credentials were created over CTAP,
-enumerated in the app, and then deleted; no real account credentials were used.
 
 ## Known limitations
 
@@ -196,8 +150,6 @@ enumerated in the app, and then deleted; no real account credentials were used.
   signed.
 - The passkey inventory is read-only: it can list and inspect credentials but
   cannot edit or delete them.
-- `part0` backups contain PIN state and resident credentials and are not
-  encrypted; treat them as sensitive files.
 
 ## Troubleshooting
 
@@ -210,14 +162,11 @@ enumerated in the app, and then deleted; no real account credentials were used.
 
 ## Documentation
 
-- [English documentation index](docs/en/README.md)
-- [Product logic (PM view)](docs/en/product-logic.md)
 - [Architecture](docs/architecture.md)
-- [Firmware update](docs/firmware-update.md)
+- [Firmware update and backups](docs/firmware-update.md)
 - [Passkey inventory](docs/passkey-inventory.md)
 - [Platform support](docs/platform-support.md)
 - [Releasing](docs/releasing.md)
-- [Hardware verification record (2026-12-29)](docs/verification/2026-12-29.md)
 
 ## Contributing
 

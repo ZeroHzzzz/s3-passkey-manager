@@ -1,7 +1,6 @@
 # Platform support and drivers
 
-The device is deliberately driverless in normal use. It exposes standard USB
-classes:
+The device is driverless in normal use. It exposes standard USB classes:
 
 - **pico-fido running**: FIDO HID (usage page `0xF1D0`), the same class as a
   YubiKey.
@@ -70,21 +69,3 @@ browser or the platform's passkey UI.
 
 Older Lightning-based iPhones need a Camera Adapter; USB-C iPhones and iPads work
 directly. Android needs USB host/OTG support, which most current devices provide.
-
-## Physical convenience
-
-The ESP32-S3 SuperMini has a **female USB-C** connector. To use it on another
-computer, carry a short USB-C male-to-male cable or a male USB-C/A adapter. A
-3D-printed case with cutouts for BOOT/RESET and the connector (for example,
-MiniKey) makes it much more practical as a keychain device.
-
-## Distribution status
-
-The repository has an unsigned release workflow for Linux, Windows, and macOS
-(`.github/workflows/release.yml`). Code signing and notarization are not configured
-yet. To make the manager convenient on other computers, the remaining work is:
-
-1. Windows MSI/NSIS installer, Authenticode-signed.
-2. macOS DMG, signed and notarized.
-3. Linux AppImage/deb/rpm with the udev rule installed by the package.
-4. A short first-run help panel that explains DFU mode and permissions.
