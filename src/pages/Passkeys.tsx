@@ -158,7 +158,7 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
               className="ui-input"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="搜索网站、账号或备注"
+              placeholder="搜索网站或账号"
               aria-label="搜索通行密钥"
             />
           </div>
