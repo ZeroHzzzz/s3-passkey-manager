@@ -6,12 +6,13 @@ import type { DeviceInfo, SerialPortInfo } from "./types";
 vi.mock("./api", () => ({
   api: {
     deviceInfo: vi.fn(),
+    listFidoDevices: vi.fn(),
     listPorts: vi.fn(),
   },
 }));
 
 import { api } from "./api";
-import { useAskBackupPath, usePresence } from "./hooks";
+import { useAskBackupPath, useDfuPort, usePresence } from "./hooks";
 
 const device: DeviceInfo = {
   path: "/dev/hidraw2",
@@ -51,11 +52,15 @@ afterEach(cleanup);
 describe("usePresence", () => {
   beforeEach(() => {
     vi.mocked(api.deviceInfo).mockReset();
+    vi.mocked(api.listFidoDevices).mockReset();
     vi.mocked(api.listPorts).mockReset();
   });
 
   it("reports a FIDO key and keeps it ahead of a DFU port", async () => {
     vi.mocked(api.deviceInfo).mockResolvedValue(device);
+    vi.mocked(api.listFidoDevices).mockResolvedValue([
+      { path: device.path, product: device.product, serial: device.serial, vid: 0x2e8a, pid: 0x10fe },
+    ]);
     vi.mocked(api.listPorts).mockResolvedValue([dfuPort]);
 
     const { result } = renderHook(() => usePresence(false));
@@ -67,7 +72,7 @@ describe("usePresence", () => {
   });
 
   it("reports DFU when the device is not running pico-fido", async () => {
-    vi.mocked(api.deviceInfo).mockResolvedValue(null);
+    vi.mocked(api.listFidoDevices).mockResolvedValue([]);
     vi.mocked(api.listPorts).mockResolvedValue([dfuPort]);
 
     const { result } = renderHook(() => usePresence(false));
@@ -78,7 +83,7 @@ describe("usePresence", () => {
   });
 
   it("reports a serial port that is not FIDO", async () => {
-    vi.mocked(api.deviceInfo).mockResolvedValue(null);
+    vi.mocked(api.listFidoDevices).mockResolvedValue([]);
     vi.mocked(api.listPorts).mockResolvedValue([serialPort]);
 
     const { result } = renderHook(() => usePresence(false));
@@ -88,8 +93,31 @@ describe("usePresence", () => {
     expect(result.current.serialPort?.device).toBe("/dev/ttyACM1");
   });
 
+  it("keeps the previous device on a transient CTAP failure", async () => {
+    vi.mocked(api.deviceInfo).mockResolvedValueOnce(device);
+    vi.mocked(api.listFidoDevices).mockResolvedValue([
+      { path: device.path, product: device.product, serial: device.serial, vid: 0x2e8a, pid: 0x10fe },
+    ]);
+    vi.mocked(api.listPorts).mockResolvedValue([]);
+
+    const { result } = renderHook(() => usePresence(false));
+    await waitFor(() => expect(result.current.kind).toBe("fido"));
+
+    vi.mocked(api.deviceInfo).mockRejectedValue(new Error("busy"));
+    await act(async () => {
+      await result.current.refresh();
+    });
+
+    expect(result.current.device).toEqual(device);
+    expect(result.current.kind).toBe("fido");
+    expect(result.current.error).toContain("busy");
+  });
+
   it("surfaces device access errors", async () => {
     vi.mocked(api.deviceInfo).mockRejectedValue(new Error("permission denied"));
+    vi.mocked(api.listFidoDevices).mockResolvedValue([
+      { path: device.path, product: device.product, serial: device.serial, vid: 0x2e8a, pid: 0x10fe },
+    ]);
     vi.mocked(api.listPorts).mockResolvedValue([]);
 
     const { result } = renderHook(() => usePresence(false));
@@ -97,6 +125,26 @@ describe("usePresence", () => {
 
     expect(result.current.kind).toBe("error");
     expect(result.current.error).toContain("permission denied");
+  });
+});
+
+describe("useDfuPort", () => {
+  const second: SerialPortInfo = { ...dfuPort, device: "/dev/ttyACM2" };
+
+  it("selects the only DFU port automatically", async () => {
+    const { result } = renderHook(() => useDfuPort([dfuPort]));
+    await waitFor(() => expect(result.current[0]).toBe(dfuPort.device));
+  });
+
+  it("clears instead of retargeting when a second board is present", async () => {
+    const { result, rerender } = renderHook(
+      ({ ports }: { ports: SerialPortInfo[] }) => useDfuPort(ports),
+      { initialProps: { ports: [dfuPort] } },
+    );
+    await waitFor(() => expect(result.current[0]).toBe(dfuPort.device));
+
+    rerender({ ports: [second] });
+    await waitFor(() => expect(result.current[0]).toBeNull());
   });
 });
 

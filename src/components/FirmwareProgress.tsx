@@ -1,6 +1,7 @@
 import { CheckCircle2, Loader2 } from "lucide-react";
 
 import { cx } from "../lib/cx";
+import { errorMessage, jobMessage } from "../lib/format";
 import type { JobInfo, UpdateOutcome } from "../lib/types";
 import { Banner } from "./Banner";
 import { LogPanel } from "./LogPanel";
@@ -25,7 +26,7 @@ export function FirmwareProgress({ job, running }: FirmwareProgressProps) {
           ) : running ? (
             <Loader2 size={15} className="ui-spin" />
           ) : null}
-          {job.message}
+          {jobMessage(job.message)}
         </span>
         <span className="update-simple__percent">{progress}%</span>
       </div>
@@ -41,7 +42,11 @@ export function FirmwareProgress({ job, running }: FirmwareProgressProps) {
       {running && (
         <p className="ui-hint">更新期间不要拔掉 USB，也不要离开此页。</p>
       )}
-      {job.state === "error" && job.error && <Banner tone="danger">{job.error}</Banner>}
+      {job.state === "error" && job.error && (
+        <Banner tone="danger">
+          {errorMessage({ code: job.errorCode ?? undefined, message: job.error })}
+        </Banner>
+      )}
       {job.state === "done" && (
         <Banner tone="accent">
           写入完成。若设备没有重新出现，请拔插 USB 或按 RESET。

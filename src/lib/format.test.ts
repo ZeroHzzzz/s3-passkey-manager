@@ -7,6 +7,7 @@ import {
   ctapVersionLabel,
   displayFirmwareVersion,
   firmwareVersionNumber,
+  pinByteLength,
   pinErrorMessage,
 } from "./format";
 
@@ -62,25 +63,32 @@ describe("backupFileName", () => {
   });
 });
 
+describe("pinByteLength", () => {
+  it("counts UTF-8 bytes, not characters", () => {
+    expect(pinByteLength("1234")).toBe(4);
+    expect(pinByteLength("密密密密")).toBe(12);
+  });
+});
+
 describe("pinErrorMessage", () => {
   it("keeps set and unlock context apart", () => {
-    const authInvalid = "0x33 CTAP2_ERR_PIN_AUTH_INVALID";
+    const authInvalid = { code: "pin_auth_invalid", message: "" };
     expect(pinErrorMessage(authInvalid, 4, "set")).toContain("无法再次设置");
     expect(pinErrorMessage(authInvalid, 4, "unlock")).toContain("认证失败");
   });
 
   it("distinguishes a wrong current PIN when changing", () => {
-    const invalid = "0x31 CTAP2_ERR_PIN_INVALID";
+    const invalid = { code: "pin_invalid", message: "" };
     expect(pinErrorMessage(invalid, 4, "unlock")).toBe("PIN 错误。");
     expect(pinErrorMessage(invalid, 4, "change")).toBe("当前 PIN 错误。");
   });
 
   it("reports the length policy", () => {
-    expect(pinErrorMessage("PIN length must be between 4 and 63", 6, "set")).toContain(
-      "4–63",
-    );
     expect(
-      pinErrorMessage("0x37 CTAP2_ERR_PIN_POLICY_VIOLATION", 6, "set"),
+      pinErrorMessage({ code: "pin_length", message: "" }, 6, "set"),
+    ).toContain("4–63");
+    expect(
+      pinErrorMessage({ code: "pin_policy", message: "" }, 6, "set"),
     ).toContain("至少 6 位");
   });
 });

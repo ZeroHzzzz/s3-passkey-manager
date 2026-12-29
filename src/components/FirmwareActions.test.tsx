@@ -70,6 +70,29 @@ describe("FirmwareActions", () => {
     expect(screen.getByText("版本读取失败，已强制备份 part0")).toBeTruthy();
   });
 
+  it("asks for an explicit port when several DFU boards are connected", () => {
+    const second = {
+      device: "/dev/ttyACM1",
+      vid: 0x303a,
+      pid: 0x1001,
+      description: "USB JTAG/serial debug unit",
+      isDfu: true,
+    };
+    const props = renderActions({
+      image,
+      ports: [
+        { device: "/dev/ttyACM0", vid: 0x303a, pid: 0x1001, description: "USB JTAG", isDfu: true },
+        second,
+      ],
+      port: null,
+      canStart: false,
+    });
+
+    const select = screen.getByRole("combobox") as HTMLSelectElement;
+    fireEvent.change(select, { target: { value: second.device } });
+    expect(props.onPortChange).toHaveBeenCalledWith(second.device);
+  });
+
   it("lets a known firmware opt out of the backup", () => {
     const props = renderActions({
       image,

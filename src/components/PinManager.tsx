@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 
 import { api } from "../lib/api";
 import { cx } from "../lib/cx";
-import { errorMessage, pinErrorMessage } from "../lib/format";
+import { pinByteLength, pinErrorMessage } from "../lib/format";
 import type { DeviceInfo } from "../lib/types";
 import { Badge } from "./Badge";
 import { Banner } from "./Banner";
@@ -32,10 +32,12 @@ export function PinManager({ device, onChanged }: PinManagerProps) {
   const locked = device?.pinRetries === 0;
   const changing = Boolean(device?.clientPin);
   const canEdit = Boolean(device) && !locked;
+  const tooLong = pinByteLength(newPin) > 63;
   const mismatch = confirmPin.length > 0 && newPin !== confirmPin;
   const submitDisabled =
     busy ||
     newPin.length < minLength ||
+    tooLong ||
     newPin !== confirmPin ||
     (changing && currentPin.length < 4);
 
@@ -79,7 +81,7 @@ export function PinManager({ device, onChanged }: PinManagerProps) {
       setConfirmPin("");
       onChanged?.();
     } catch (reason) {
-      setError(pinErrorMessage(errorMessage(reason), minLength, changing ? "change" : "set"));
+      setError(pinErrorMessage(reason, minLength, changing ? "change" : "set"));
     } finally {
       setBusy(false);
     }
@@ -161,6 +163,7 @@ export function PinManager({ device, onChanged }: PinManagerProps) {
             disabled={busy}
           />
           {mismatch && <p className="ui-hint">两次输入的新 PIN 不一致。</p>}
+          {tooLong && <p className="ui-hint">新 PIN 最多 63 字节（多字节字符按 UTF-8 计算）。</p>}
           {error && <Banner tone="danger">{error}</Banner>}
           <p className="ui-hint">
             PIN 无法找回；尝试次数用尽后需要重置，重置会清空所有通行密钥。

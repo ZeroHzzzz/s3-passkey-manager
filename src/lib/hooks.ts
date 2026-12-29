@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "./api";
-import { errorMessage } from "./format";
+import { errorCode, errorMessage } from "./format";
 import type {
   DeviceInfo,
   DevicePresence,
@@ -77,7 +77,14 @@ export function useHashRoute() {
   return { page: route.page, tab: route.tab, navigate };
 }
 
-export function useAsyncData<T>(loader: () => Promise<T>, deps: unknown[]) {
+/**
+ * Loads async data under a stable key. The loader is refreshed on every render
+ * through a ref, so changing over a state value requires putting it in `key`;
+ * there is no dependency-array length trick.
+ */
+export function useAsyncData<T>(loader: () => Promise<T>, key: string) {
+  const loaderRef = useRef(loader);
+  loaderRef.current = loader;
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +94,8 @@ export function useAsyncData<T>(loader: () => Promise<T>, deps: unknown[]) {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    loader()
+    Promise.resolve()
+      .then(() => loaderRef.current())
       .then((value) => {
         if (cancelled) return;
         setData(value);
@@ -101,8 +109,7 @@ export function useAsyncData<T>(loader: () => Promise<T>, deps: unknown[]) {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, version]);
+  }, [key, version]);
 
   const reload = useCallback(() => setVersion((current) => current + 1), []);
 
@@ -111,47 +118,115 @@ export function useAsyncData<T>(loader: () => Promise<T>, deps: unknown[]) {
 
 export function usePresence(poll = true): PresenceState {
   const [device, setDevice] = useState<DeviceInfo | null>(null);
+  const [lastDevice, setLastDevice] = useState<DeviceInfo | null>(null);
   const [ports, setPorts] = useState<SerialPortInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const deviceRef = useRef<DeviceInfo | null>(null);
+  const inFlight = useRef(false);
+  const sequence = useRef(0);
+  const lastInfoAt = useRef(0);
 
-  const tick = useCallback(async () => {
-    const [deviceResult, portsResult] = await Promise.allSettled([
-      api.deviceInfo(),
-      api.listPorts(),
-    ]);
-    if (deviceResult.status === "fulfilled") {
-      setDevice(deviceResult.value);
-      setError(null);
-    } else {
-      setDevice(null);
-      setError(errorMessage(deviceResult.reason));
+  const applyDevice = useCallback((next: DeviceInfo | null) => {
+    deviceRef.current = next;
+    setDevice(next);
+    if (next) {
+      setLastDevice(next);
     }
-    if (portsResult.status === "fulfilled") setPorts(portsResult.value);
-    setLoading(false);
   }, []);
+
+  const tick = useCallback(
+    async (force = false) => {
+      if (inFlight.current) return;
+      inFlight.current = true;
+      const current = ++sequence.current;
+      try {
+        const [devicesResult, portsResult] = await Promise.allSettled([
+          api.listFidoDevices(),
+          api.listPorts(),
+        ]);
+        if (current !== sequence.current) return;
+
+        if (portsResult.status === "fulfilled") {
+          setPorts(portsResult.value);
+        } else if (!deviceRef.current) {
+          setError(errorMessage(portsResult.reason));
+        }
+        if (devicesResult.status === "rejected") {
+          setError(errorMessage(devicesResult.reason));
+          if (!deviceRef.current) applyDevice(null);
+          return;
+        }
+        const devices = devicesResult.value;
+        if (devices.length === 0) {
+          applyDevice(null);
+          setError(null);
+          return;
+        }
+
+        const path = devices[0].path;
+        const infoStale = Date.now() - lastInfoAt.current > 30_000;
+        if (
+          force ||
+          deviceRef.current === null ||
+          deviceRef.current.path !== path ||
+          infoStale
+        ) {
+          try {
+            const info = await api.deviceInfo();
+            if (current !== sequence.current) return;
+            lastInfoAt.current = Date.now();
+            applyDevice(info);
+            setError(null);
+          } catch (reason) {
+            if (current !== sequence.current) return;
+            setError(errorMessage(reason));
+            // Keep the previous identity on a transient CTAP failure; only a
+            // confirmed absence (empty device list) clears the session device.
+            if (!deviceRef.current) applyDevice(null);
+          }
+        } else {
+          setError(null);
+        }
+      } finally {
+        inFlight.current = false;
+        if (current === sequence.current) setLoading(false);
+      }
+    },
+    [applyDevice],
+  );
 
   const refresh = useCallback(async () => {
     setLoading(true);
-    await tick();
+    await tick(true);
     setLoading(false);
   }, [tick]);
 
   useEffect(() => {
-    void tick();
+    void tick(true);
   }, [tick]);
 
   useEffect(() => {
     if (!poll) return;
-    const timer = window.setInterval(tick, 3000);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      void tick(false);
+    }, 3000);
+    const onVisible = () => {
+      if (!document.hidden) void tick(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [poll, tick]);
 
   const dfuPort = ports.find((port) => port.isDfu) ?? null;
   const serialPort =
     ports.find((port) => {
-      const description = port.description?.toLowerCase() ?? "";
-      return port.vid === 0x303a || description.includes("esp32") || description.includes("jtag");
+      if (port.isDfu) return false;
+      return port.vid === 0x303a;
     }) ?? null;
   const kind: DevicePresence = device
     ? "fido"
@@ -166,6 +241,7 @@ export function usePresence(poll = true): PresenceState {
   return {
     kind,
     device,
+    lastDevice,
     ports,
     dfuPort,
     serialPort,
@@ -188,8 +264,9 @@ export function useAskBackupPath() {
 }
 
 export function useBackupDirectory() {
-  const directory = useAsyncData(() => api.backupDir(), []);
+  const directory = useAsyncData(() => api.backupDir(), "backup-dir");
   const [actionError, setActionError] = useState<string | null>(null);
+  const reloadDirectory = directory.reload;
 
   const choose = useCallback(async () => {
     setActionError(null);
@@ -197,21 +274,21 @@ export function useBackupDirectory() {
       const selected = await api.pickDirectory();
       if (!selected) return;
       await api.setBackupDir(selected);
-      directory.reload();
+      reloadDirectory();
     } catch (reason) {
       setActionError(errorMessage(reason));
     }
-  }, [directory.reload]);
+  }, [reloadDirectory]);
 
   const reset = useCallback(async () => {
     setActionError(null);
     try {
       await api.setBackupDir(null);
-      directory.reload();
+      reloadDirectory();
     } catch (reason) {
       setActionError(errorMessage(reason));
     }
-  }, [directory.reload]);
+  }, [reloadDirectory]);
 
   return {
     path: directory.data,
@@ -222,15 +299,23 @@ export function useBackupDirectory() {
   };
 }
 
+/**
+ * A selection never auto-moves to a different physical board. With several DFU
+ * ports connected, a disconnect clears the choice instead of silently
+ * retargeting a flash.
+ */
 export function useDfuPort(ports: SerialPortInfo[]) {
   const [port, setPort] = useState<string | null>(null);
 
   useEffect(() => {
-    setPort((current) =>
-      current && ports.some((item) => item.device === current)
-        ? current
-        : (ports.find((item) => item.isDfu)?.device ?? null),
-    );
+    const dfuPorts = ports.filter((item) => item.isDfu);
+    setPort((current) => {
+      if (current && dfuPorts.some((item) => item.device === current)) return current;
+      // Never move an existing selection to another board. Only pick a port
+      // when there was no selection at all.
+      if (!current && dfuPorts.length === 1) return dfuPorts[0].device;
+      return null;
+    });
   }, [ports]);
 
   return [port, setPort] as const;
@@ -239,10 +324,12 @@ export function useDfuPort(ports: SerialPortInfo[]) {
 export function useJob(id: string | null) {
   const [job, setJob] = useState<JobInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState<string | null>(null);
 
   useEffect(() => {
     setJob(null);
     setError(null);
+    setCode(null);
     if (!id) return;
     let cancelled = false;
     let timer: number | undefined;
@@ -252,12 +339,18 @@ export function useJob(id: string | null) {
         const next = await api.jobStatus(id);
         if (cancelled) return;
         setJob(next);
+        setError(null);
+        setCode(null);
         if (next.state === "queued" || next.state === "running") {
           timer = window.setTimeout(poll, 700);
         }
       } catch (reason) {
         if (cancelled) return;
         setError(errorMessage(reason));
+        setCode(errorCode(reason));
+        // A transient status failure must not make the UI look idle while the
+        // backend may still be flashing.
+        timer = window.setTimeout(poll, 1500);
       }
     };
 
@@ -268,5 +361,5 @@ export function useJob(id: string | null) {
     };
   }, [id]);
 
-  return { job, error };
+  return { job, error, errorCode: code };
 }

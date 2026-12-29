@@ -102,7 +102,29 @@ export function FirmwareActions({
         )}
       </div>
 
-      {image && !port && (
+      {image && !port && dfuPorts.length > 0 && (
+        <div className="firmware-port">
+          <Usb size={13} />
+          检测到 {dfuPorts.length} 个 DFU 端口，请选择目标设备
+          <select
+            className="ui-input firmware-port__select"
+            value=""
+            onChange={(event) => onPortChange(event.target.value)}
+            disabled={running}
+          >
+            <option value="" disabled>
+              选择端口
+            </option>
+            {dfuPorts.map((item) => (
+              <option key={item.device} value={item.device}>
+                {item.device}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {image && !port && dfuPorts.length === 0 && (
         <div className="dfu-inline">
           <span className="dfu-inline__title">进入 DFU</span>
           <span>

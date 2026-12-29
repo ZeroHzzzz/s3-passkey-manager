@@ -53,12 +53,6 @@ const credentials: PasskeyCredential[] = [
     userDisplayName: "Alice Chen",
     algorithm: "ES256",
     credProtect: 3,
-    resident: true,
-    imported: false,
-    firstSeen: iso(42),
-    lastSeen: iso(1),
-    note: "工作账号，用于代码签名",
-    tags: ["work"],
   },
   {
     credentialId: "c1d29a7e4b3f5061728394a5b6c7d8e9f0a1b2c3d4e5f607",
@@ -69,12 +63,6 @@ const credentials: PasskeyCredential[] = [
     userDisplayName: "Alice Chen",
     algorithm: "ES256",
     credProtect: 1,
-    resident: true,
-    imported: false,
-    firstSeen: iso(31),
-    lastSeen: iso(3),
-    note: null,
-    tags: ["personal"],
   },
   {
     credentialId: "4b7e0d1a9c8f2e3d4a5b6c7d8e9f0a1b2c3d4e5f60718293",
@@ -85,12 +73,6 @@ const credentials: PasskeyCredential[] = [
     userDisplayName: "Root account",
     algorithm: "EdDSA",
     credProtect: 3,
-    resident: true,
-    imported: false,
-    firstSeen: iso(120),
-    lastSeen: iso(14),
-    note: "只用于根账号恢复",
-    tags: ["infra", "critical"],
   },
   {
     credentialId: "9a01f2e3d4c5b6a708192a3b4c5d6e7f8091a2b3c4d5e6f7",
@@ -101,12 +83,6 @@ const credentials: PasskeyCredential[] = [
     userDisplayName: "Acme Ops",
     algorithm: "ES256",
     credProtect: 2,
-    resident: true,
-    imported: false,
-    firstSeen: iso(18),
-    lastSeen: iso(2),
-    note: null,
-    tags: ["work"],
   },
   {
     credentialId: "e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5",
@@ -117,12 +93,6 @@ const credentials: PasskeyCredential[] = [
     userDisplayName: "Alice Chen",
     algorithm: "ES256",
     credProtect: 1,
-    resident: true,
-    imported: false,
-    firstSeen: iso(64),
-    lastSeen: iso(9),
-    note: null,
-    tags: ["personal"],
   },
   {
     credentialId: "0a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708",
@@ -133,12 +103,6 @@ const credentials: PasskeyCredential[] = [
     userDisplayName: null,
     algorithm: "ES256",
     credProtect: null,
-    resident: true,
-    imported: true,
-    firstSeen: iso(7),
-    lastSeen: iso(7),
-    note: "旧设备迁移过来的凭证",
-    tags: [],
   },
 ];
 
@@ -152,6 +116,7 @@ const release: ReleaseInfo = {
     name: "pico_fido_esp32-s3_8.0.bin",
     url: "https://example.invalid/pico_fido_esp32-s3_8.0.bin",
     size: 751_344,
+    digest: null,
   },
 };
 
@@ -260,6 +225,7 @@ function demoJobSnapshot(job: JobInfo & { startedAt: number; phase: string }): J
     log: job.log,
     result: job.result,
     error: job.error,
+    errorCode: job.errorCode,
   };
 }
 
@@ -315,7 +281,7 @@ export const demo = {
     return "/home/demo/.local/share/passkey-manager";
   },
 
-  async securityReport(): Promise<SecurityReport> {
+  async securityReport(_port: string): Promise<SecurityReport> {
     await sleep(500);
     return { secureBoot: false, flashEncryption: false, flags: 0, flashCryptCnt: 0 };
   },
@@ -341,6 +307,50 @@ export const demo = {
     return backup;
   },
 
+  async setPin(_pin: string): Promise<void> {
+    await sleep(200);
+  },
+
+  async changePin(_currentPin: string, _newPin: string): Promise<void> {
+    await sleep(200);
+  },
+
+  async listFidoDevices() {
+    await sleep(120);
+    if (scenario === "dfu" || scenario === "serial" || scenario === "none") return [];
+    return [
+      {
+        path: device.path,
+        product: device.product,
+        serial: device.serial,
+        vid: 0x2e8a,
+        pid: 0x10fe,
+      },
+    ];
+  },
+
+  async version(): Promise<string> {
+    return "0.1.0";
+  },
+
+  async backupDir(): Promise<string> {
+    return "/home/demo/.local/share/passkey-manager/backups";
+  },
+
+  async setBackupDir(_path: string | null): Promise<string> {
+    return "/home/demo/.local/share/passkey-manager/backups";
+  },
+
+  async flashVersion(_port: string): Promise<string | null> {
+    await sleep(220);
+    return "v8.0";
+  },
+
+  async restoreBackup(_id: string): Promise<BackupInfo | null> {
+    await sleep(800);
+    return null;
+  },
+
   async startUpdate(): Promise<JobInfo> {
     await sleep(200);
     const job: JobInfo & { startedAt: number; phase: string } = {
@@ -355,6 +365,7 @@ export const demo = {
       log: ["$ pico-fido update --image pico_fido_esp32-s3_8.0.bin"],
       result: null,
       error: null,
+      errorCode: null,
       startedAt: Date.now(),
       phase: "",
     };
@@ -369,3 +380,5 @@ export const demo = {
   },
 
 };
+
+export type DemoApi = typeof demo;

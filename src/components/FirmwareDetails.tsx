@@ -110,6 +110,11 @@ export function FirmwareDetails({
           <ShieldCheck size={14} className="ui-muted" />
           <span className="ui-hint">更新不会整片 erase；part0 会先备份。</span>
         </div>
+        {release?.body && (
+          <p className="ui-hint" style={{ whiteSpace: "pre-wrap" }}>
+            {release.body}
+          </p>
+        )}
         {release?.htmlUrl && (
           <button
             type="button"

@@ -44,18 +44,13 @@ const credential: PasskeyCredential = {
   userDisplayName: "Alice",
   algorithm: "ES256",
   credProtect: 1,
-  resident: true,
-  imported: false,
-  firstSeen: null,
-  lastSeen: null,
-  note: null,
-  tags: [],
 };
 
 function makePresence(kind: PresenceState["kind"] = "fido"): PresenceState {
   return {
     kind,
     device: kind === "fido" ? device : null,
+    lastDevice: kind === "fido" ? device : null,
     ports: [],
     dfuPort: null,
     serialPort: null,
@@ -233,9 +228,10 @@ describe("passkey session", () => {
       await result.current.unlock("1234");
     });
 
-    vi.mocked(api.listCredentials).mockRejectedValue(
-      "0x31 CTAP2_ERR_PIN_INVALID PIN Invalid.",
-    );
+    vi.mocked(api.listCredentials).mockRejectedValue({
+      code: "pin_invalid",
+      message: "0x31 CTAP2_ERR_PIN_INVALID PIN Invalid.",
+    });
     await act(async () => {
       await result.current.refresh();
     });
@@ -263,9 +259,10 @@ describe("passkey session", () => {
 
   it("maps a wrong PIN and refreshes the device state", async () => {
     const current = makePresence();
-    vi.mocked(api.listCredentials).mockRejectedValue(
-      "0x31 CTAP2_ERR_PIN_INVALID PIN Invalid.",
-    );
+    vi.mocked(api.listCredentials).mockRejectedValue({
+      code: "pin_invalid",
+      message: "0x31 CTAP2_ERR_PIN_INVALID PIN Invalid.",
+    });
     const { result } = renderHook(() => usePasskeySession(current, 5));
 
     await act(async () => {

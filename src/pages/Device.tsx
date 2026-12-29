@@ -43,12 +43,13 @@ export function Device({ presence, tab, onNavigate, onPinChanged }: DeviceProps)
         {active === "firmware" && (
           <Firmware
             device={presence.device}
+            lastDevice={presence.lastDevice}
             ports={presence.ports}
             onDeviceRefresh={presence.refresh}
           />
         )}
         {active === "backups" && (
-          <Backups device={presence.device} ports={presence.ports} />
+          <Backups device={presence.lastDevice} ports={presence.ports} />
         )}
       </div>
     </>

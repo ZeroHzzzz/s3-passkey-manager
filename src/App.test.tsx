@@ -66,9 +66,6 @@ describe("App", () => {
     });
     expect(screen.getByText("1 / 6")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "已导入" }));
-    expect(screen.getByText("1 / 6")).toBeTruthy();
-
     fireEvent.click(screen.getByRole("button", { name: "锁定" }));
     expect(await screen.findByRole("heading", { name: "输入 PIN" })).toBeTruthy();
   });

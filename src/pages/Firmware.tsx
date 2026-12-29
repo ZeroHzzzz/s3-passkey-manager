@@ -10,6 +10,13 @@ import { FirmwareImageFile } from "../components/FirmwareImageFile";
 import { FirmwareProgress } from "../components/FirmwareProgress";
 import { FirmwareUpdateDialog } from "../components/FirmwareUpdateDialog";
 import { api } from "../lib/api";
+import { deriveFirmwareView } from "../lib/firmwareFlow";
+import {
+  backupFileName,
+  displayFirmwareVersion,
+  errorMessage,
+  formatDate,
+} from "../lib/format";
 import {
   useAskBackupPath,
   useAsyncData,
@@ -17,14 +24,6 @@ import {
   useDfuPort,
   useJob,
 } from "../lib/hooks";
-import {
-  backupFileName,
-  compareFirmwareVersions,
-  displayFirmwareVersion,
-  errorMessage,
-  firmwareVersionNumber,
-  formatDate,
-} from "../lib/format";
 import type {
   DeviceInfo,
   FirmwareImageInfo,
@@ -37,6 +36,7 @@ const UPDATE_JOB_KEY = "s3pm.updateJob";
 
 interface FirmwareProps {
   device: DeviceInfo | null;
+  lastDevice: DeviceInfo | null;
   ports: SerialPortInfo[];
   onDeviceRefresh: () => void;
 }
@@ -51,8 +51,13 @@ function friendlyReleaseError(message: string): string {
   return message;
 }
 
-export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
-  const releaseState = useAsyncData(() => api.latestRelease(), []);
+export function Firmware({
+  device,
+  lastDevice,
+  ports,
+  onDeviceRefresh,
+}: FirmwareProps) {
+  const releaseState = useAsyncData(() => api.latestRelease(), "latest-release");
   const [image, setImage] = useState<FirmwareImageInfo | null>(null);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
@@ -62,18 +67,20 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
     localStorage.getItem(UPDATE_JOB_KEY),
   );
   const [starting, setStarting] = useState(false);
-  const { job, error: jobError } = useJob(jobId);
+  const { job, error: jobError, errorCode: jobErrorCode } = useJob(jobId);
   const backupDir = useBackupDirectory();
   const [askBackupPath] = useAskBackupPath();
   const flashVersion = useAsyncData(
     () => (selectedPort ? api.flashVersion(selectedPort) : Promise.resolve(null)),
-    [selectedPort],
+    `flash-version:${selectedPort ?? ""}`,
   );
+  const reloadFlashVersion = flashVersion.reload;
   const [actionError, setActionError] = useState<string | null>(null);
   const [security, setSecurity] = useState<SecurityReport | null>(null);
   const [securityBusy, setSecurityBusy] = useState(false);
   const [securityError, setSecurityError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [staleJob, setStaleJob] = useState(false);
 
   useEffect(() => {
     setSecurity(null);
@@ -89,17 +96,21 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
     if (job?.state === "done" || job?.state === "error" || jobError) {
       setStarting(false);
     }
-    if (jobError?.includes("job not found")) setJobId(null);
+    if (jobErrorCode === "job_not_found") {
+      setJobId(null);
+      setStaleJob(true);
+    }
     if (job?.state !== "done") return;
-    flashVersion.reload();
+    reloadFlashVersion();
     onDeviceRefresh();
-  }, [job?.state, jobId, jobError, onDeviceRefresh, flashVersion.reload]);
+  }, [job?.state, jobError, jobErrorCode, onDeviceRefresh, reloadFlashVersion]);
 
   const download = async () => {
     setImageBusy(true);
     setImageError(null);
     setActionError(null);
     setJobId(null);
+    setStaleJob(false);
     try {
       setImage(await api.downloadLatestFirmware());
     } catch (reason) {
@@ -114,6 +125,7 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
     setImageError(null);
     setActionError(null);
     setJobId(null);
+    setStaleJob(false);
     try {
       const path = await api.pickFirmwareFile();
       if (path) setImage(await api.inspectFirmware(path));
@@ -140,63 +152,53 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
   const confirmStart = async () => {
     if (!image || !selectedPort) return;
     setActionError(null);
+    setStarting(true);
     try {
       let target: string | null = null;
       if (wantsBackup && askBackupPath) {
         target = await api.pickBackupFile(backupFileName());
-        if (!target) return;
+        if (!target) {
+          setStarting(false);
+          return;
+        }
       }
       setConfirming(false);
-      setStarting(true);
-      try {
-        const next = await api.startUpdate(image.path, selectedPort, wantsBackup, target);
-        setJobId(next.id);
-      } catch (reason) {
-        setStarting(false);
-        setActionError(errorMessage(reason));
-      }
+      const next = await api.startUpdate(
+        image.path,
+        image.sha256,
+        selectedPort,
+        wantsBackup,
+        target,
+        lastDevice,
+      );
+      setJobId(next.id);
+      setStaleJob(false);
     } catch (reason) {
+      setStarting(false);
       setActionError(errorMessage(reason));
     }
   };
 
   const release = releaseState.data;
-  const running = job?.state === "running" || job?.state === "queued";
-  const resuming = jobId !== null && job === null && !jobError;
-  const updateBusy = running || starting || resuming;
   const blockedBySecurity = Boolean(security?.secureBoot || security?.flashEncryption);
-  const currentVersion = device?.firmwareVersion ?? flashVersion.data ?? null;
-  const firmwareUnknown = !device && !flashVersion.loading && flashVersion.error !== null;
-  // A failed version read must not look like a blank chip: keep the backup
-  // enabled so a known part0 is never overwritten without one.
-  const hasFirmware = Boolean(currentVersion) || firmwareUnknown;
-  const wantsBackup = firmwareUnknown || (backup && hasFirmware);
-  const currentNumber = firmwareVersionNumber(currentVersion);
-  const targetNumber = firmwareVersionNumber(release?.tag);
-  const comparison =
-    currentNumber && targetNumber
-      ? compareFirmwareVersions(currentNumber, targetNumber)
-      : null;
-  const upToDate = comparison === 0;
-  const newer = comparison !== null && comparison > 0;
-  const canStart = Boolean(
-    image && selectedPort && !updateBusy && !blockedBySecurity && !flashVersion.loading,
-  );
-  const statusLabel = !hasFirmware
-    ? flashVersion.loading && !device
-      ? "读取中…"
-      : release || image
-        ? "首次安装"
-        : "待检查"
-    : firmwareUnknown
-      ? "版本未知"
-      : upToDate
-        ? "已是最新"
-        : newer
-          ? "高于最新版本"
-          : release || image
-            ? "可更新"
-            : "待检查";
+  const view = deriveFirmwareView({
+    device,
+    flashVersion: {
+      data: flashVersion.data,
+      loading: flashVersion.loading,
+      error: flashVersion.error,
+    },
+    release,
+    image,
+    backup,
+    port: selectedPort,
+    jobId,
+    job,
+    jobError,
+    starting,
+    blockedBySecurity,
+  });
+  const wantsBackup = view.wantsBackup;
 
   const headerActions = (
     <>
@@ -238,30 +240,17 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
               <span
                 className={cx(
                   "firmware-version",
-                  upToDate && "firmware-version--muted",
+                  view.upToDate && "firmware-version--muted",
                 )}
               >
-                {displayFirmwareVersion(release?.tag ?? image?.releaseTag ?? null) ??
-                  "—"}
+                {view.targetVersion ?? "—"}
               </span>
             </div>
-            <Badge
-              tone={
-                firmwareUnknown
-                  ? "neutral"
-                  : upToDate
-                    ? "success"
-                    : hasFirmware
-                      ? "accent"
-                      : "neutral"
-              }
-            >
-              {statusLabel}
-            </Badge>
+            <Badge tone={view.statusTone}>{view.statusLabel}</Badge>
           </div>
 
           <p className="firmware-description">
-            {firmwareUnknown
+            {view.firmwareUnknown
               ? "无法读取当前版本。为避免覆盖现有凭据，更新必须附带 part0 备份。"
               : release
                 ? `发布于 ${formatDate(release.publishedAt)}；写入 0x0，不覆盖 part0`
@@ -281,10 +270,17 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
             </Banner>
           )}
 
+          {staleJob && (
+            <Banner tone="warning" title="上一次更新状态未知">
+              应用重启后找不到原来的任务；设备可能仍处于 DFU 或写入不完整。请重新读取版本，
+              必要时重新安装固件。
+            </Banner>
+          )}
+
           {image && (
             <FirmwareImageFile
               image={image}
-              running={running}
+              running={view.running}
               onClear={() => {
                 setImage(null);
                 setJobId(null);
@@ -296,16 +292,16 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
             image={image}
             ports={ports}
             port={selectedPort}
-            running={updateBusy}
+            running={view.updateBusy}
             imageBusy={imageBusy}
             blockedBySecurity={blockedBySecurity}
-            canStart={canStart}
+            canStart={view.canStart}
             canDownload={!imageBusy && !releaseState.loading && Boolean(release)}
-            upToDate={upToDate}
-            newer={newer}
-            hasFirmware={hasFirmware}
-            backup={wantsBackup}
-            backupRequired={firmwareUnknown}
+            upToDate={view.upToDate}
+            newer={view.newer}
+            hasFirmware={view.hasFirmware}
+            backup={view.wantsBackup}
+            backupRequired={view.firmwareUnknown}
             onStart={() => setConfirming(true)}
             onDownload={download}
             onBackupChange={setBackup}
@@ -314,22 +310,22 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
 
           {imageError && <Banner tone="danger">{imageError}</Banner>}
           {actionError && <Banner tone="danger">{actionError}</Banner>}
-          {jobError && !jobError.includes("job not found") && (
+          {jobError && jobErrorCode !== "job_not_found" && (
             <Banner tone="danger">{jobError}</Banner>
           )}
 
-          <FirmwareProgress job={job} running={updateBusy} />
+          <FirmwareProgress job={job} running={view.updateBusy} />
 
-      <FirmwareDetails
-        image={image}
-        release={release}
-        hasPort={Boolean(selectedPort)}
-            running={updateBusy}
+          <FirmwareDetails
+            image={image}
+            release={release}
+            hasPort={Boolean(selectedPort)}
+            running={view.updateBusy}
             security={security}
-        securityBusy={securityBusy}
-        securityError={securityError}
-        onCheckSecurity={checkSecurity}
-      />
+            securityBusy={securityBusy}
+            securityError={securityError}
+            onCheckSecurity={checkSecurity}
+          />
         </section>
       </div>
 
@@ -337,10 +333,10 @@ export function Firmware({ device, ports, onDeviceRefresh }: FirmwareProps) {
         open={confirming}
         image={image}
         port={selectedPort}
-        backup={wantsBackup}
+        backup={view.wantsBackup}
         blockedBySecurity={blockedBySecurity}
-        canStart={canStart}
-        hasFirmware={hasFirmware}
+        canStart={view.canStart}
+        hasFirmware={view.hasFirmware}
         backupDir={backupDir.path}
         backupDirError={backupDir.error}
         askBackup={askBackupPath}

@@ -1,10 +1,4 @@
-import {
-  credProtectLabel,
-  credProtectTone,
-  formatRelative,
-  initialOf,
-  shortCredential,
-} from "../lib/format";
+import { credProtectLabel, credProtectTone, initialOf, shortCredential } from "../lib/format";
 import type { PasskeyCredential } from "../lib/types";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
@@ -25,7 +19,6 @@ export function PasskeyTable({ credentials, onSelect }: PasskeyTableProps) {
             <th>账号</th>
             <th>凭证</th>
             <th>保护</th>
-            <th>最近</th>
             <th aria-label="操作" />
           </tr>
         </thead>
@@ -62,13 +55,7 @@ export function PasskeyTable({ credentials, onSelect }: PasskeyTableProps) {
                   <Badge tone={credProtectTone(credential.credProtect)}>
                     {credProtectLabel(credential.credProtect)}
                   </Badge>
-                  {credential.imported && <Badge tone="info">已导入</Badge>}
                 </div>
-              </td>
-              <td>
-                <span className="ui-table__muted">
-                  {formatRelative(credential.lastSeen)}
-                </span>
               </td>
               <td>
                 <div className="passkey-actions">

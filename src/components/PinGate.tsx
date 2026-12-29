@@ -5,6 +5,7 @@ import { Banner } from "./Banner";
 import { Button } from "./Button";
 import { Card } from "./Card";
 import { PinInput } from "./PinInput";
+import { pinByteLength } from "../lib/format";
 
 export type PinGateMode = "unset" | "set" | "locked";
 
@@ -34,8 +35,13 @@ export function PinGate({
 
   const settingUp = mode === "unset";
   const short = pin.length > 0 && pin.length < minLength;
+  const tooLong = pinByteLength(pin) > 63;
   const mismatch = settingUp && confirm.length > 0 && pin !== confirm;
-  const disabled = loading || pin.length < minLength || (settingUp && pin !== confirm);
+  const disabled =
+    loading ||
+    pin.length < minLength ||
+    tooLong ||
+    (settingUp && pin !== confirm);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -106,6 +112,7 @@ export function PinGate({
           </form>
 
           {short && <p className="ui-hint">PIN 至少 {minLength} 位。</p>}
+          {tooLong && <p className="ui-hint">PIN 最多 63 字节（多字节字符按 UTF-8 计算）。</p>}
           {mismatch && <p className="ui-hint">两次输入的 PIN 不一致。</p>}
           {!settingUp && retries !== null && retries > 0 && retries <= 3 && (
             <p className="ui-hint">仅剩 {retries} 次尝试，用尽后需要重置安全密钥。</p>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "./api";
-import { errorMessage, pinErrorMessage } from "./format";
+import { errorCode, pinErrorMessage } from "./format";
 import type { PasskeyCredential, PresenceState } from "./types";
 
 const AUTO_LOCK_KEY = "s3pm.autoLockMinutes";
@@ -58,6 +58,7 @@ export function usePasskeySession(
   const lastActivity = useRef(Date.now());
   const generation = useRef(0);
   const minLength = presence.device?.pinMinLength ?? 4;
+  const refreshPresence = presence.refresh;
 
   const lock = useCallback(() => {
     generation.current += 1;
@@ -79,10 +80,10 @@ export function usePasskeySession(
 
   const fail = useCallback(
     (reason: unknown, action: "set" | "unlock") => {
-      setUnlockError(pinErrorMessage(errorMessage(reason), minLength, action));
-      presence.refresh();
+      setUnlockError(pinErrorMessage(reason, minLength, action));
+      refreshPresence();
     },
-    [minLength, presence.refresh],
+    [minLength, refreshPresence],
   );
 
   const unlock = useCallback(
@@ -115,20 +116,20 @@ export function usePasskeySession(
         return;
       }
       if (current !== generation.current) {
-        presence.refresh();
+        refreshPresence();
         setLoading(false);
         return;
       }
       try {
         await load(value);
-        presence.refresh();
+        refreshPresence();
       } catch (reason) {
         fail(reason, "unlock");
       } finally {
         setLoading(false);
       }
     },
-    [fail, load, presence.refresh],
+    [fail, load, refreshPresence],
   );
 
   const refresh = useCallback(async () => {
@@ -142,12 +143,18 @@ export function usePasskeySession(
       setCredentials(result);
       lastActivity.current = Date.now();
     } catch (reason) {
-      const message = errorMessage(reason);
-      if (/PIN_(INVALID|AUTH_INVALID|BLOCKED|AUTH_BLOCKED)/.test(message)) {
+      const code = errorCode(reason);
+      if (
+        code === "pin_invalid" ||
+        code === "pin_auth_invalid" ||
+        code === "pin_blocked" ||
+        code === "pin_auth_blocked" ||
+        code === "pin_not_set"
+      ) {
         lock();
-        setUnlockError(pinErrorMessage(message, minLength, "unlock"));
+        setUnlockError(pinErrorMessage(reason, minLength, "unlock"));
       } else {
-        setError(pinErrorMessage(message, minLength, "unlock"));
+        setError(pinErrorMessage(reason, minLength, "unlock"));
       }
     } finally {
       setLoading(false);

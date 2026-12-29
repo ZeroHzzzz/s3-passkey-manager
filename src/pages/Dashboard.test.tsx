@@ -25,6 +25,7 @@ function makePresence(device: DeviceInfo): PresenceState {
   return {
     kind: "fido",
     device,
+    lastDevice: device,
     ports: [],
     dfuPort: null,
     serialPort: null,

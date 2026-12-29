@@ -1,6 +1,6 @@
 import { Fingerprint } from "lucide-react";
 
-import { credProtectLabel, formatDate, initialOf } from "../lib/format";
+import { credProtectLabel, initialOf } from "../lib/format";
 import type { PasskeyCredential } from "../lib/types";
 import { Button } from "./Button";
 import { CopyButton } from "./CopyButton";
@@ -39,14 +39,6 @@ export function PasskeyDetailsDialog({ credential, onClose }: PasskeyDetailsDial
             <dd>{credential.algorithm ?? "—"}</dd>
             <dt>保护策略</dt>
             <dd>{credProtectLabel(credential.credProtect)}</dd>
-            <dt>首次看到</dt>
-            <dd>{formatDate(credential.firstSeen)}</dd>
-            <dt>最近看到</dt>
-            <dd>{formatDate(credential.lastSeen)}</dd>
-            <dt>备注</dt>
-            <dd>{credential.note ?? "—"}</dd>
-            <dt>标签</dt>
-            <dd>{credential.tags.length ? credential.tags.join("、") : "—"}</dd>
             <dt>Credential ID</dt>
             <dd>
               <CopyButton value={credential.credentialId} display={credential.credentialId} />
@@ -54,11 +46,7 @@ export function PasskeyDetailsDialog({ credential, onClose }: PasskeyDetailsDial
           </dl>
           <div className="ui-inline">
             <Fingerprint size={14} className="ui-muted" />
-            <span className="ui-muted">
-              {credential.imported
-                ? "从其他设备导入的常驻通行密钥"
-                : "设备原生的常驻通行密钥"}
-            </span>
+            <span className="ui-muted">设备原生的常驻通行密钥</span>
           </div>
         </div>
       )}

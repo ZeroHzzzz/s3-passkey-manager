@@ -25,7 +25,7 @@ export function Dashboard({ presence, onNavigate }: DashboardProps) {
       kind === "dfu" && dfuPort
         ? api.flashVersion(dfuPort.device)
         : Promise.resolve(null),
-    [kind, dfuPort?.device],
+    `flash-version:${kind}:${dfuPort?.device ?? ""}`,
   );
   const flashLabel = flashVersion.loading
     ? "读取中…"

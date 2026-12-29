@@ -21,6 +21,14 @@ export interface DeviceInfo {
   lastSeen: string | null;
 }
 
+export interface FidoDevice {
+  path: string;
+  product: string | null;
+  serial: string | null;
+  vid: number;
+  pid: number;
+}
+
 export interface PasskeyCredential {
   credentialId: string;
   rpId: string;
@@ -30,25 +38,20 @@ export interface PasskeyCredential {
   userDisplayName: string | null;
   algorithm: string | null;
   credProtect: number | null;
-  resident: boolean;
-  imported: boolean;
-  firstSeen: string | null;
-  lastSeen: string | null;
-  note: string | null;
-  tags: string[];
 }
 
 export interface ReleaseAsset {
   name: string;
   url: string;
   size: number;
+  digest: string | null;
 }
 
 export interface ReleaseInfo {
   tag: string;
-  name: string;
+  name: string | null;
   htmlUrl: string;
-  body: string;
+  body: string | null;
   publishedAt: string;
   asset: ReleaseAsset;
 }
@@ -82,6 +85,7 @@ export type DevicePresence = "fido" | "dfu" | "serial" | "none" | "error";
 export interface PresenceState {
   kind: DevicePresence;
   device: DeviceInfo | null;
+  lastDevice: DeviceInfo | null;
   ports: SerialPortInfo[];
   dfuPort: SerialPortInfo | null;
   serialPort: SerialPortInfo | null;
@@ -135,4 +139,10 @@ export interface JobInfo {
   log: string[];
   result: unknown;
   error: string | null;
+  errorCode: string | null;
+}
+
+export interface CommandErrorShape {
+  code: string;
+  message: string;
 }

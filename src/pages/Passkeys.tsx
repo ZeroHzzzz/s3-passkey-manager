@@ -18,7 +18,6 @@ import { PasskeyDetailsDialog } from "../components/PasskeyDetailsDialog";
 import { PasskeyPresenceNotice } from "../components/PasskeyPresenceNotice";
 import { PasskeyTable } from "../components/PasskeyTable";
 import { PinGate, type PinGateMode } from "../components/PinGate";
-import { Segmented } from "../components/Segmented";
 import { api } from "../lib/api";
 import type { PasskeySession } from "../lib/session";
 import type { Navigate, PasskeyCredential, PresenceState } from "../lib/types";
@@ -30,45 +29,31 @@ interface PasskeysProps {
   session: PasskeySession;
 }
 
-type Filter = "all" | "noted" | "imported";
-
-const filters: Array<{ id: Filter; label: string }> = [
-  { id: "all", label: "全部" },
-  { id: "noted", label: "有备注" },
-  { id: "imported", label: "已导入" },
-];
-
 export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
   const device = presence.device;
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<PasskeyCredential | null>(null);
 
   useEffect(() => {
     if (session.unlocked) return;
     setQuery("");
-    setFilter("all");
     setSelected(null);
   }, [session.unlocked]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return session.credentials.filter((credential) => {
-      if (filter === "noted" && !credential.note) return false;
-      if (filter === "imported" && !credential.imported) return false;
-      if (!needle) return true;
-      return [
+    if (!needle) return session.credentials;
+    return session.credentials.filter((credential) =>
+      [
         credential.rpId,
         credential.rpName,
         credential.userName,
         credential.userDisplayName,
-        credential.note,
-        credential.tags.join(" "),
       ]
         .filter(Boolean)
-        .some((value) => value?.toLowerCase().includes(needle));
-    });
-  }, [session.credentials, filter, query]);
+        .some((value) => value?.toLowerCase().includes(needle)),
+    );
+  }, [session.credentials, query]);
 
   if (!device) {
     return <PasskeyPresenceNotice presence={presence} onNavigate={onNavigate} />;
@@ -177,12 +162,6 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
               aria-label="搜索通行密钥"
             />
           </div>
-          <Segmented
-            items={filters}
-            value={filter}
-            onChange={setFilter}
-            ariaLabel="筛选"
-          />
           <span className="passkeys-toolbar__meta">
             {filtered.length} / {session.credentials.length}
           </span>
@@ -199,7 +178,7 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
             description={
               session.credentials.length === 0
                 ? "在网站上创建通行密钥时选择“使用安全密钥”，并确保网站要求可发现凭据（discoverable credential）。"
-                : "换一个关键词，或把筛选切回“全部”。"
+                : "换一个关键词再试。"
             }
           />
         ) : (

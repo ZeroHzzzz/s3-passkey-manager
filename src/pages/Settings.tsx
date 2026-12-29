@@ -28,11 +28,17 @@ export function Settings({
   autoLockMinutes,
   onAutoLockChange,
 }: SettingsProps) {
-  const dataDir = useAsyncData(() => api.dataDir(), []);
+  const dataDir = useAsyncData(() => api.dataDir(), "data-dir");
+  const appVersion = useAsyncData(() => api.version(), "app-version");
   const backupDir = useBackupDirectory();
   const [askBackupPath, setAskBackupPath] = useAskBackupPath();
   const diagnostics = JSON.stringify(
-    { app: "s3-passkey-manager", version: "0.1.0", demo, device },
+    {
+      app: "s3-passkey-manager",
+      version: appVersion.data,
+      demo,
+      device,
+    },
     null,
     2,
   );
@@ -144,7 +150,7 @@ export function Settings({
           <div className="about-list">
             <div className="about-row">
               <span className="about-row__label">版本</span>
-              <span className="mono">0.1.0</span>
+              <span className="mono">{appVersion.data ?? "读取中…"}</span>
             </div>
             <div className="about-row">
               <span className="about-row__label">技术栈</span>

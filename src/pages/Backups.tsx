@@ -25,7 +25,7 @@ interface BackupsProps {
 }
 
 export function Backups({ device, ports }: BackupsProps) {
-  const backups = useAsyncData(() => api.listBackups(), []);
+  const backups = useAsyncData(() => api.listBackups(), "backups");
   const backupDir = useBackupDirectory();
   const [askBackupPath] = useAskBackupPath();
   const [selectedPort, setSelectedPort] = useDfuPort(ports);
@@ -49,7 +49,7 @@ export function Backups({ device, ports }: BackupsProps) {
           return;
         }
       }
-      const backup = await api.createBackup(selectedPort, target);
+      const backup = await api.createBackup(selectedPort, target, device);
       setNotice(`备份已创建：${backup.path}`);
       backups.reload();
     } catch (reason) {
@@ -66,7 +66,7 @@ export function Backups({ device, ports }: BackupsProps) {
     setNotice(null);
     try {
       if (!selectedPort) throw new Error("请先把设备进入 DFU 模式，再恢复 part0。");
-      await api.restoreBackup(pendingRestore.path, selectedPort);
+      await api.restoreBackup(pendingRestore.path, selectedPort, device);
       setNotice("part0 已写回设备。设备重启后请重新读取版本与通行密钥清单。");
       setPendingRestore(null);
       backups.reload();
