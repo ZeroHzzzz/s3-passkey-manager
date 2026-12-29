@@ -2,60 +2,146 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use passkey_core::{
-    CtapService, DeviceInfo, FirmwareImageInfo, PasskeyCredential, ReleaseInfo, SerialPortInfo,
+    CtapError, CtapService, DeviceInfo, FidoDevice, FirmwareImageInfo, FlashError,
+    PasskeyCredential, ReleaseError, ReleaseInfo, SerialPortInfo,
 };
 use tauri::State;
 
-use crate::jobs::JobInfo;
+use crate::jobs::{JobInfo, OperationGuard};
 use crate::AppState;
 
-fn map_err(error: impl std::fmt::Display) -> String {
-    error.to_string()
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommandError {
+    pub code: String,
+    pub message: String,
+}
+
+impl CommandError {
+    fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+        }
+    }
+}
+
+impl From<passkey_core::CoreError> for CommandError {
+    fn from(error: passkey_core::CoreError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
+impl From<CtapError> for CommandError {
+    fn from(error: CtapError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
+impl From<FlashError> for CommandError {
+    fn from(error: FlashError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
+impl From<ReleaseError> for CommandError {
+    fn from(error: ReleaseError) -> Self {
+        Self::new(error.code(), error.to_string())
+    }
+}
+
+fn internal(error: impl std::fmt::Display) -> CommandError {
+    CommandError::new("internal", error.to_string())
+}
+
+fn busy() -> CommandError {
+    CommandError::new("device_busy", "another device operation is already running")
+}
+
+fn acquire(state: &AppState) -> Result<OperationGuard, CommandError> {
+    state.operations.try_acquire().ok_or_else(busy)
 }
 
 #[tauri::command]
-pub async fn device_info() -> Result<Option<DeviceInfo>, String> {
+pub async fn list_fido_devices() -> Result<Vec<FidoDevice>, CommandError> {
+    tauri::async_runtime::spawn_blocking(CtapService::list_devices)
+        .await
+        .map_err(internal)?
+        .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn device_info() -> Result<Option<DeviceInfo>, CommandError> {
     tauri::async_runtime::spawn_blocking(CtapService::device_info)
         .await
-        .map_err(map_err)?
-        .map_err(map_err)
+        .map_err(internal)?
+        .map_err(Into::into)
 }
 
 #[tauri::command]
-pub async fn set_pin(pin: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || CtapService::set_pin(&pin))
+pub async fn set_pin(state: State<'_, AppState>, pin: String) -> Result<(), CommandError> {
+    let guard = acquire(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        CtapService::set_pin(&pin)
+    })
+    .await
+    .map_err(internal)?
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn change_pin(
+    state: State<'_, AppState>,
+    current_pin: String,
+    new_pin: String,
+) -> Result<(), CommandError> {
+    let guard = acquire(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        CtapService::change_pin(&current_pin, &new_pin)
+    })
+    .await
+    .map_err(internal)?
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn list_credentials(
+    state: State<'_, AppState>,
+    pin: String,
+) -> Result<Vec<PasskeyCredential>, CommandError> {
+    let guard = acquire(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        CtapService::list_credentials(&pin)
+    })
+    .await
+    .map_err(internal)?
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn list_ports() -> Result<Vec<SerialPortInfo>, CommandError> {
+    tauri::async_runtime::spawn_blocking(passkey_core::list_ports)
         .await
-        .map_err(map_err)?
-        .map_err(map_err)
+        .map_err(internal)?
+        .map_err(Into::into)
 }
 
 #[tauri::command]
-pub async fn change_pin(current_pin: String, new_pin: String) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || CtapService::change_pin(&current_pin, &new_pin))
-        .await
-        .map_err(map_err)?
-        .map_err(map_err)
-}
-
-#[tauri::command]
-pub async fn list_credentials(pin: String) -> Result<Vec<PasskeyCredential>, String> {
-    tauri::async_runtime::spawn_blocking(move || CtapService::list_credentials(&pin))
-        .await
-        .map_err(map_err)?
-        .map_err(map_err)
-}
-
-#[tauri::command]
-pub fn list_ports() -> Vec<SerialPortInfo> {
-    passkey_core::list_ports()
-}
-
-#[tauri::command]
-pub async fn flash_firmware_version(port: String) -> Result<Option<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || passkey_core::flash_app_version(&port))
-        .await
-        .map_err(map_err)?
-        .map_err(map_err)
+pub async fn flash_firmware_version(
+    state: State<'_, AppState>,
+    port: String,
+) -> Result<Option<String>, CommandError> {
+    let guard = acquire(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        passkey_core::flash_app_version(&port)
+    })
+    .await
+    .map_err(internal)?
+    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -64,57 +150,80 @@ pub fn backup_dir(state: State<'_, AppState>) -> String {
 }
 
 #[tauri::command]
-pub fn set_backup_dir(state: State<'_, AppState>, path: Option<String>) -> Result<String, String> {
+pub fn set_backup_dir(
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> Result<String, CommandError> {
     state
         .service
         .set_backup_dir(path.map(PathBuf::from))
         .map(|dir| dir.to_string_lossy().into_owned())
-        .map_err(map_err)
+        .map_err(Into::into)
 }
 
 #[tauri::command]
-pub fn data_dir() -> String {
-    passkey_core::default_data_dir()
-        .to_string_lossy()
-        .to_string()
+pub fn data_dir(state: State<'_, AppState>) -> String {
+    state.service.data_dir().to_string_lossy().into_owned()
 }
 
 #[tauri::command]
-pub async fn security_report(port: String) -> Result<passkey_core::SecurityReport, String> {
-    tauri::async_runtime::spawn_blocking(move || passkey_core::security_report(&port))
-        .await
-        .map_err(map_err)?
-        .map_err(map_err)
+pub fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
 }
 
 #[tauri::command]
-pub async fn latest_release(state: State<'_, AppState>) -> Result<ReleaseInfo, String> {
-    state.service.latest_release().await.map_err(map_err)
+pub async fn security_report(
+    state: State<'_, AppState>,
+    port: String,
+) -> Result<passkey_core::SecurityReport, CommandError> {
+    let guard = acquire(&state)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        passkey_core::security_report(&port)
+    })
+    .await
+    .map_err(internal)?
+    .map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn latest_release(state: State<'_, AppState>) -> Result<ReleaseInfo, CommandError> {
+    state.service.latest_release().await.map_err(Into::into)
 }
 
 #[tauri::command]
 pub async fn download_latest_firmware(
     state: State<'_, AppState>,
-) -> Result<FirmwareImageInfo, String> {
+) -> Result<FirmwareImageInfo, CommandError> {
     state
         .service
         .download_latest()
         .await
         .map(|(_, image)| image)
-        .map_err(map_err)
+        .map_err(Into::into)
 }
 
 #[tauri::command]
-pub fn inspect_firmware(
+pub async fn inspect_firmware(
     state: State<'_, AppState>,
     path: String,
-) -> Result<FirmwareImageInfo, String> {
-    state.service.inspect(PathBuf::from(path)).map_err(map_err)
+) -> Result<FirmwareImageInfo, CommandError> {
+    let service = Arc::clone(&state.service);
+    tauri::async_runtime::spawn_blocking(move || service.inspect(PathBuf::from(path)))
+        .await
+        .map_err(internal)?
+        .map_err(Into::into)
 }
 
 #[tauri::command]
-pub fn list_backups(state: State<'_, AppState>) -> Result<Vec<passkey_core::BackupInfo>, String> {
-    state.service.list_backups().map_err(map_err)
+pub async fn list_backups(
+    state: State<'_, AppState>,
+) -> Result<Vec<passkey_core::BackupInfo>, CommandError> {
+    let service = Arc::clone(&state.service);
+    tauri::async_runtime::spawn_blocking(move || service.list_backups())
+        .await
+        .map_err(internal)?
+        .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -122,14 +231,19 @@ pub async fn create_backup(
     state: State<'_, AppState>,
     port: Option<String>,
     path: Option<String>,
-) -> Result<passkey_core::BackupInfo, String> {
-    let port = port.ok_or_else(|| "no DFU port selected".to_string())?;
+    before: Option<DeviceInfo>,
+) -> Result<passkey_core::BackupInfo, CommandError> {
+    let port = port.ok_or_else(|| CommandError::new("no_dfu_port", "no DFU port selected"))?;
+    let guard = acquire(&state)?;
     let target = path.map(PathBuf::from);
     let service = Arc::clone(&state.service);
-    tauri::async_runtime::spawn_blocking(move || service.backup(&port, None, target.as_deref()))
-        .await
-        .map_err(map_err)?
-        .map_err(map_err)
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        service.backup(&port, before.as_ref(), target.as_deref())
+    })
+    .await
+    .map_err(internal)?
+    .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -137,73 +251,88 @@ pub async fn restore_backup(
     state: State<'_, AppState>,
     id: String,
     port: Option<String>,
-) -> Result<Option<passkey_core::BackupInfo>, String> {
-    let port = port.ok_or_else(|| "no DFU port selected".to_string())?;
+    before: Option<DeviceInfo>,
+) -> Result<Option<passkey_core::BackupInfo>, CommandError> {
+    let port = port.ok_or_else(|| CommandError::new("no_dfu_port", "no DFU port selected"))?;
+    let guard = acquire(&state)?;
     let service = Arc::clone(&state.service);
-    tauri::async_runtime::spawn_blocking(move || service.restore(&id, &port))
-        .await
-        .map_err(map_err)?
-        .map_err(map_err)
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = guard;
+        service.restore(&id, &port, before.as_ref())
+    })
+    .await
+    .map_err(internal)?
+    .map_err(Into::into)
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn start_update(
     state: State<'_, AppState>,
     image_path: String,
     port: String,
     backup: bool,
     backup_path: Option<String>,
-) -> Result<JobInfo, String> {
+    before: Option<DeviceInfo>,
+    expected_sha256: String,
+) -> Result<JobInfo, CommandError> {
     if !PathBuf::from(&image_path).is_file() {
-        return Err(format!("firmware image not found: {image_path}"));
+        return Err(CommandError::new(
+            "image_not_found",
+            format!("firmware image not found: {image_path}"),
+        ));
     }
+    let guard = acquire(&state)?;
     let id = state.jobs.create("firmware-update");
-    state.jobs.running(&id, "准备更新");
+    state.jobs.running(&id, "starting update");
 
     let jobs = state.jobs.clone();
     let service = Arc::clone(&state.service);
     let job_id = id.clone();
     let backup_target = backup_path.map(PathBuf::from);
-    let before = CtapService::device_info().ok().flatten();
-
     std::thread::spawn(move || {
-        let result = service.update(
-            &PathBuf::from(&image_path),
-            &port,
-            passkey_core::UpdateOptions {
-                backup,
-                backup_target: backup_target.as_deref(),
-                before: before.as_ref(),
-            },
-            |line| jobs.log(&job_id, line),
-            |value, message| jobs.progress(&job_id, value, message),
-        );
+        let _guard = guard;
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            service.update(
+                &PathBuf::from(&image_path),
+                &port,
+                passkey_core::UpdateOptions {
+                    backup,
+                    backup_target: backup_target.as_deref(),
+                    before: before.as_ref(),
+                    expected_sha256: Some(expected_sha256.as_str()),
+                },
+                |line| jobs.log(&job_id, line),
+                |value, message| jobs.progress(&job_id, value, message),
+            )
+        }));
         match result {
-            Ok(outcome) => {
+            Ok(Ok(outcome)) => {
                 let message = if outcome.after.is_some() {
-                    "更新完成，设备已重新连接"
+                    "update complete; device reconnected"
                 } else {
-                    "写入完成，设备未重新连接；请拔插 USB 或按 RESET"
+                    "write complete; device did not reconnect, replug USB or press RESET"
                 };
                 match serde_json::to_value(outcome) {
                     Ok(value) => jobs.finish(&job_id, message, value),
-                    Err(error) => jobs.fail(&job_id, error.to_string()),
+                    Err(error) => jobs.fail(&job_id, "json_error", error.to_string()),
                 }
             }
-            Err(error) => jobs.fail(&job_id, error.to_string()),
+            Ok(Err(error)) => jobs.fail(&job_id, error.code(), error.to_string()),
+            Err(_) => jobs.fail(&job_id, "panic", "update task panicked"),
         }
     });
 
     state
         .jobs
         .get(&id)
-        .ok_or_else(|| "cannot create update job".to_string())
+        .ok_or_else(|| CommandError::new("job_create_failed", "cannot create update job"))
 }
 
 #[tauri::command]
-pub fn job_status(state: State<'_, AppState>, id: String) -> Result<JobInfo, String> {
+pub fn job_status(state: State<'_, AppState>, id: String) -> Result<JobInfo, CommandError> {
     state
         .jobs
         .get(&id)
-        .ok_or_else(|| format!("job not found: {id}"))
+        .ok_or_else(|| CommandError::new("job_not_found", format!("job not found: {id}")))
 }
