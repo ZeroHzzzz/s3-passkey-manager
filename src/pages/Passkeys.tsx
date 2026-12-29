@@ -93,8 +93,8 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
         {!device.options.credMgmt && (
           <div className="mb-16">
             <Banner tone="warning">
-              当前固件没有在 GetInfo 中声明 <code>credMgmt</code>，无法枚举 resident
-              credentials。请确认 pico-fido 版本和构建选项。
+              当前固件没有在 GetInfo 中声明 <code>credMgmt</code>，无法枚举常驻凭据。
+              请确认 pico-fido 版本和构建选项。
             </Banner>
           </div>
         )}
@@ -111,8 +111,8 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
         <div className="notice-strip mt-24">
           <Info size={15} />
           <span>
-            CTAP2 只能枚举 <strong>resident / discoverable</strong> credentials。为 2FA
-            创建的非 resident passkey 不会出现在这里，这是协议本身的限制。
+            CTAP2 只能枚举常驻、可发现的凭据（resident / discoverable credentials）。
+            为 2FA 创建的非常驻通行密钥不会出现在这里，这是协议本身的限制。
           </span>
         </div>
       </>
@@ -160,8 +160,8 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
       <div className="notice-strip">
         <Info size={15} />
         <span>
-          只显示 resident / discoverable credentials。non-resident passkey 由网站保存
-          credential ID，设备里没有可枚举的记录。
+          只显示常驻、可发现的通行密钥（resident / discoverable credentials）。非常驻通行密钥由网站保存
+          credential ID，设备里没有可枚举记录。
         </span>
       </div>
 
@@ -174,7 +174,7 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="搜索网站、账号或备注"
-              aria-label="搜索 passkey"
+              aria-label="搜索通行密钥"
             />
           </div>
           <Segmented
@@ -198,7 +198,7 @@ export function Passkeys({ presence, onNavigate, session }: PasskeysProps) {
             }
             description={
               session.credentials.length === 0
-                ? "在网站上创建通行密钥时选择“使用安全密钥”，并确保网站要求 discoverable credential。"
+                ? "在网站上创建通行密钥时选择“使用安全密钥”，并确保网站要求可发现凭据（discoverable credential）。"
                 : "换一个关键词，或把筛选切回“全部”。"
             }
           />

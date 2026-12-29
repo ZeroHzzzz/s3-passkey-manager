@@ -134,7 +134,9 @@ export function Backups({ device, ports }: BackupsProps) {
               }}
               disabled={busy}
             />
-            {askBackupPath && <span className="ui-hint">创建前会弹出保存对话框。</span>}
+            <span className="ui-hint">
+              {askBackupPath ? "创建前会弹出保存对话框。" : "直接保存到默认备份目录。"}
+            </span>
             <div className="ui-inline">
               <Button variant="primary" onClick={create} disabled={busy || !selectedPort}>
                 {busy ? <Loader2 size={15} className="ui-spin" /> : <Plus size={15} />}
@@ -169,7 +171,7 @@ export function Backups({ device, ports }: BackupsProps) {
             <EmptyState
               icon={<Archive size={20} />}
               title="还没有备份"
-              description="在更新固件之前创建一次 part0 备份，可以在出现问题时恢复 resident keys。"
+              description="在更新固件之前创建一次 part0 备份，可以在出现问题时恢复常驻通行密钥。"
             />
           ) : (
             <BackupTable backups={backups.data} onRestore={setPendingRestore} />

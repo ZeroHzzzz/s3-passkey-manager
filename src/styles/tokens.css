@@ -41,8 +41,9 @@
   --radius-lg: 16px;
   --radius-xl: 22px;
 
-  --font-sans: "Inter", "SF Pro Text", "Segoe UI", "Noto Sans SC", "PingFang SC",
-    "Microsoft YaHei", sans-serif;
+  --font-sans: "Inter", "SF Pro Text", "Segoe UI", "Noto Sans CJK SC",
+    "Source Han Sans SC", "Noto Sans SC", "PingFang SC", "Microsoft YaHei",
+    sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", "Cascadia Code", "Menlo", monospace;
 
   --max-width: 1120px;

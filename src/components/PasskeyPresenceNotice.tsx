@@ -21,7 +21,7 @@ export function PasskeyPresenceNotice({
           icon: <HardDriveDownload size={20} />,
           title: "设备处于下载模式",
           description:
-            "先到设备页安装 pico-fido；安装完成并重新连接后，才能读取 resident passkey。",
+            "先到设备页安装 pico-fido；安装完成并重新连接后，才能读取通行密钥。",
           action: (
             <Button variant="primary" onClick={() => onNavigate("device", "firmware")}>
               打开固件页
@@ -65,7 +65,7 @@ export function PasskeyPresenceNotice({
     <>
       <PageHeader
         title="通行密钥"
-        description="从设备读取 resident / discoverable credentials。"
+        description="从设备读取常驻 / 可发现凭据。"
       />
       <Card>
         <EmptyState

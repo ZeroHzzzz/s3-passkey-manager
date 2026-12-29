@@ -42,7 +42,7 @@ export function RestoreBackupDialog({
         <div className="stack">
           <Banner tone="danger" title="这会覆盖设备当前的 part0">
             恢复前，管理端会先自动把设备当前的 part0 备份到本地，然后再写入选中的文件。
-            恢复完成后，设备会重启；请重新读取 passkey 清单确认。
+            恢复完成后，设备会重启；请重新读取通行密钥清单确认。
           </Banner>
           <dl className="ui-kv">
             <dt>备份文件</dt>

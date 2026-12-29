@@ -103,25 +103,25 @@ export function usePasskeySession(
 
   const setup = useCallback(
     async (value: string) => {
-    setLoading(true);
-    setUnlockError(null);
-    setError(null);
-    const current = generation.current;
-    try {
-      await api.setPin(value);
-    } catch (reason) {
-      fail(reason, "set");
-      setLoading(false);
-      return;
-    }
-    if (current !== generation.current) {
-      presence.refresh();
-      setLoading(false);
-      return;
-    }
-    try {
-      await load(value);
-      presence.refresh();
+      setLoading(true);
+      setUnlockError(null);
+      setError(null);
+      const current = generation.current;
+      try {
+        await api.setPin(value);
+      } catch (reason) {
+        fail(reason, "set");
+        setLoading(false);
+        return;
+      }
+      if (current !== generation.current) {
+        presence.refresh();
+        setLoading(false);
+        return;
+      }
+      try {
+        await load(value);
+        presence.refresh();
       } catch (reason) {
         fail(reason, "unlock");
       } finally {

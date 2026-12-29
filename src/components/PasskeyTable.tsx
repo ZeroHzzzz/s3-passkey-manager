@@ -62,7 +62,7 @@ export function PasskeyTable({ credentials, onSelect }: PasskeyTableProps) {
                   <Badge tone={credProtectTone(credential.credProtect)}>
                     {credProtectLabel(credential.credProtect)}
                   </Badge>
-                  {credential.imported && <Badge tone="info">imported</Badge>}
+                  {credential.imported && <Badge tone="info">已导入</Badge>}
                 </div>
               </td>
               <td>

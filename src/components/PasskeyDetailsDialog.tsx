@@ -37,7 +37,7 @@ export function PasskeyDetailsDialog({ credential, onClose }: PasskeyDetailsDial
             <dd>{credential.userDisplayName ?? "—"}</dd>
             <dt>算法</dt>
             <dd>{credential.algorithm ?? "—"}</dd>
-            <dt>credProtect</dt>
+            <dt>保护策略</dt>
             <dd>{credProtectLabel(credential.credProtect)}</dd>
             <dt>首次看到</dt>
             <dd>{formatDate(credential.firstSeen)}</dd>
@@ -55,7 +55,9 @@ export function PasskeyDetailsDialog({ credential, onClose }: PasskeyDetailsDial
           <div className="ui-inline">
             <Fingerprint size={14} className="ui-muted" />
             <span className="ui-muted">
-              {credential.imported ? "从其他设备导入的凭证" : "原生 resident credential"}
+              {credential.imported
+                ? "从其他设备导入的常驻通行密钥"
+                : "设备原生的常驻通行密钥"}
             </span>
           </div>
         </div>
